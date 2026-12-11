@@ -184,12 +184,17 @@ def env_example(ctx: Context) -> CheckResult:
     if ctx.first_existing(".env.example", ".env.sample", ".env.template"):
         return CheckResult(check, Status.PASS, ".env.example present")
     env_patterns = ("os.getenv(", "os.environ[", "os.environ.get", "(BaseSettings)")
-    reads_env = any(
-        m in p.read_text(errors="replace")
-        for p in ctx.rglob("**/*.py")
-        if "/invigil/" not in str(p)
-        for m in env_patterns
-    )
+    reads_env = False
+    for path in ctx.rglob("**/*.py"):
+        directories = path.relative_to(ctx.repo).parts[:-1]
+        if "tests" in directories or path.name.startswith("test_") or path.name.endswith("_test.py"):
+            continue
+        if path.name == "conftest.py" or "invigil" in directories:
+            continue
+        source = path.read_text(errors="replace")
+        if any(pattern in source for pattern in env_patterns):
+            reads_env = True
+            break
     has_surface = ctx.exists("docker-compose.yml") or ctx.exists("compose.yml") or reads_env
     if not has_surface:
         return CheckResult(check, Status.SKIP, "no runtime env-config surface")

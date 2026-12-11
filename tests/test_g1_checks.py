@@ -85,6 +85,26 @@ def test_env_example_skips_when_no_surface(tmp_path):
     assert g1.env_example(ctx(tmp_path)).status is Status.SKIP
 
 
+@pytest.mark.parametrize("name", ["tests/helper.py", "test_config.py", "unit/config_test.py", "conftest.py"])
+def test_env_example_ignores_test_only_reads(tmp_path, name):
+    path = tmp_path / name
+    path.parent.mkdir(exist_ok=True)
+    path.write_text("import os\nvalue = os.environ['TEST_VALUE']\n")
+    assert g1.env_example(ctx(tmp_path)).status is Status.SKIP
+
+
+@pytest.mark.parametrize("surface", ["src/app.py", "compose.yml", "docker-compose.yml"])
+def test_env_example_requires_documentation_for_runtime_surface(tmp_path, surface):
+    repo = tmp_path / "tests" / "checkout"
+    path = repo / surface
+    path.parent.mkdir(parents=True)
+    path.write_text("import os\nvalue = os.getenv('APP_URL')\n" if path.suffix == ".py" else "services: {}\n")
+    result = g1.env_example(ctx(repo))
+    assert result.status is Status.FAIL and result.fix
+    (repo / ".env.example").write_text("APP_URL=\n")
+    assert g1.env_example(ctx(repo)).status is Status.PASS
+
+
 @pytest.mark.parametrize("fn", [g1.license_present, g1.license_apache2, g1.readme_length, g1.readme_quickstart])
 def test_all_failures_have_fixes(tmp_path, fn):
     # empty repo -> everything that can fail, fails, and every failure has a fix
