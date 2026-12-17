@@ -7,6 +7,7 @@ disposable CI workers without credentials.
 from __future__ import annotations
 
 import codecs
+import configparser
 import hashlib
 import json
 import os
@@ -17,6 +18,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -52,7 +54,27 @@ class WheelResult:
     duration_seconds: float = 0
 
 
-def verify_wheel(artifact: dict, repo: Path, budget_seconds: float) -> WheelResult:
+def _default_command(wheel: Path) -> list[str]:
+    # Use the root metadata for this distribution, preserving executable name case.
+    metadata = wheel.name.split("-", 2)
+    entry_file = "-".join(metadata[:2]) + ".dist-info/entry_points.txt"
+    parser = configparser.ConfigParser(interpolation=None, delimiters=("=",))
+    parser.optionxform = str
+    with zipfile.ZipFile(wheel) as archive:
+        if entry_file in archive.namelist():
+            entry = archive.getinfo(entry_file)
+            if entry.file_size > 1_000_000:
+                raise ValueError("entry point metadata exceeds 1 MB")
+            parser.read_string(archive.read(entry).decode("utf-8"))
+    scripts = list(parser["console_scripts"]) if parser.has_section("console_scripts") else []
+    if len(scripts) != 1:
+        raise ValueError(
+            "expected one console script for automatic verification; select a first-use operation with --cmd"
+        )
+    return [scripts[0], "--help"]
+
+
+def verify_wheel(artifact: dict, repo: Path, budget_seconds: float, *, discover_command: bool = False) -> WheelResult:
     """Install and exercise a wheel. All subprocesses share one time budget."""
     result = WheelResult(artifact=str(artifact.get("path", "")))
     started = time.monotonic()
@@ -66,11 +88,6 @@ def verify_wheel(artifact: dict, repo: Path, budget_seconds: float) -> WheelResu
         if wheel.suffix != ".whl" or not wheel.is_file():
             raise ValueError("path must identify one existing .whl file (no glob)")
         command = artifact.get("command")
-        if not isinstance(command, list) or not command or any(not isinstance(v, str) for v in command):
-            raise ValueError("wheel artifact requires a nonempty command argv list")
-        if not command[0] or "/" in command[0] or "\\" in command[0]:
-            raise ValueError("command must name python or a console script installed in the new environment")
-        result.command = list(command)
         expected = artifact.get("expect_contains")
         if expected is not None and not isinstance(expected, str):
             raise ValueError("expect_contains must be a string")
@@ -101,6 +118,13 @@ def verify_wheel(artifact: dict, repo: Path, budget_seconds: float) -> WheelResu
             shutil.copyfile(wheel, candidate)
             with candidate.open("rb") as source:
                 result.sha256 = hashlib.file_digest(source, "sha256").hexdigest()
+            if discover_command and command is None:
+                command = _default_command(candidate)
+            if not isinstance(command, list) or not command or any(not isinstance(v, str) for v in command):
+                raise ValueError("wheel artifact requires a nonempty command argv list")
+            if not command[0] or "/" in command[0] or "\\" in command[0]:
+                raise ValueError("command must name python or a console script installed in the new environment")
+            result.command = list(command)
             scripts = root / "venv" / "bin"
             env = {
                 "PATH": os.pathsep.join((str(scripts), os.defpath)),
@@ -213,8 +237,10 @@ def verify_wheel(artifact: dict, repo: Path, budget_seconds: float) -> WheelResu
             result.status = "PASS"
             result.fix = ""
             result.detail = "installed wheel completed the declared first-use check"
-    except (ValueError, OSError, TimeoutError) as exc:
+    except (ValueError, OSError, zipfile.BadZipFile, configparser.Error) as exc:
         result.detail = str(exc)
+        if discover_command and result.phase == "configuration":
+            result.fix = "Check the wheel path and supply an explicit operation with --cmd if needed."
         for step in result.steps:
             if step.name == result.phase:
                 step.status = "ERROR"
