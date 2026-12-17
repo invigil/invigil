@@ -8,6 +8,7 @@ proven dynamically by the Stranger Gate; these are its static preconditions.
 
 from __future__ import annotations
 
+import ast
 import re
 from pathlib import Path
 
@@ -171,6 +172,25 @@ def readme_quickstart(ctx: Context) -> CheckResult:
     )
 
 
+def _reads_runtime_env(source: str) -> bool:
+    if not any(name in source for name in ("getenv", "environ", "BaseSettings")):
+        return False
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return False
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call) and ast.unparse(node.func) in {"os.getenv", "os.environ.get"}:
+            return True
+        if isinstance(node, ast.Subscript) and ast.unparse(node.value) == "os.environ":
+            return True
+        if isinstance(node, ast.ClassDef) and any(
+            ast.unparse(base).split(".")[-1] == "BaseSettings" for base in node.bases
+        ):
+            return True
+    return False
+
+
 @register(
     id="env-example",
     gate="G1",
@@ -183,16 +203,15 @@ def env_example(ctx: Context) -> CheckResult:
     check = env_example.__invigil__  # type: ignore[attr-defined]
     if ctx.first_existing(".env.example", ".env.sample", ".env.template"):
         return CheckResult(check, Status.PASS, ".env.example present")
-    env_patterns = ("os.getenv(", "os.environ[", "os.environ.get", "(BaseSettings)")
     reads_env = False
     for path in ctx.rglob("**/*.py"):
         directories = path.relative_to(ctx.repo).parts[:-1]
         if "tests" in directories or path.name.startswith("test_") or path.name.endswith("_test.py"):
             continue
-        if path.name == "conftest.py" or "invigil" in directories:
+        if path.name == "conftest.py":
             continue
         source = path.read_text(errors="replace")
-        if any(pattern in source for pattern in env_patterns):
+        if _reads_runtime_env(source):
             reads_env = True
             break
     has_surface = ctx.exists("docker-compose.yml") or ctx.exists("compose.yml") or reads_env

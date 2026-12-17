@@ -93,7 +93,12 @@ def test_env_example_ignores_test_only_reads(tmp_path, name):
     assert g1.env_example(ctx(tmp_path)).status is Status.SKIP
 
 
-@pytest.mark.parametrize("surface", ["src/app.py", "compose.yml", "docker-compose.yml"])
+def test_env_example_ignores_examples_in_strings(tmp_path):
+    (tmp_path / "example.py").write_text("""example = "os.getenv('URL')" """)
+    assert g1.env_example(ctx(tmp_path)).status is Status.SKIP
+
+
+@pytest.mark.parametrize("surface", ["src/app.py", "src/invigil/settings.py", "compose.yml", "docker-compose.yml"])
 def test_env_example_requires_documentation_for_runtime_surface(tmp_path, surface):
     repo = tmp_path / "tests" / "checkout"
     path = repo / surface
