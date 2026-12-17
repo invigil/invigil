@@ -41,22 +41,9 @@ python3 -m venv .venv
 .venv/bin/python examples/first-use-demo/run.py
 ```
 
-The demo runs offline and checks real wheels. Both install; one omits a required data file and fails its first-use command. Adding that file makes the same
-check pass. It prints the failure and saves JSON reports in a temporary directory.
-This is a synthetic example, not a claim about an upstream project's current release.
+Both synthetic wheels install. The first fails when it reads a missing data file. The repaired wheel passes the same check. The demo saves both JSON reports. [Demo details](examples/first-use-demo/README.md) · [CI workflow template](examples/wheel-first-use.yml)
 
-[Demo details](examples/first-use-demo/README.md) ·
-[Verify your own wheel](docs/cli-reference.md#invigil-stranger-path) ·
-[CI workflow template](examples/wheel-first-use.yml)
-
-A successful
-run proves that operation worked in the recorded environment; it is not a general
-release-safety guarantee. Run unfamiliar artifacts in disposable workers without
-credentials—a Python venv is not a security sandbox.
-
-> *invigilate* — to watch over an exam and enforce its rules.
-
----
+Run unfamiliar artifacts in disposable workers without credentials. A Python venv isolates dependencies, and the report records which operation succeeded in that environment.
 
 ## How Invigil fits in your stack
 
