@@ -29,6 +29,8 @@ python3 -m venv .venv-invigil
 
 With one console script, Invigil runs its `--help` operation. Use `--cmd` to test a real workflow, import a library, or select among several scripts. For example, use `--cmd "mytool --version"` with your executable name. [CLI reference](docs/cli-reference.md#invigil-verify-wheel)
 
+**Maintainer pilot:** Try this on a wheel your project builds and share the CI run. We’re especially interested in which first command you chose and whether you kept the check in your release workflow. [Join the pilot and copy the GitHub Actions steps](https://github.com/invigil/invigil/issues/70).
+
 ## Try the first-use demo
 
 On Linux with Python 3.11+ and venv support, run the two wheel fixtures:
