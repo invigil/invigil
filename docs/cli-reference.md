@@ -362,3 +362,21 @@ def run_check(ctx):
 ```
 
 Invigil discovers all `*.py` files in `.invigil/plugins/` automatically. A plugin that fails to import or returns an invalid manifest emits a `WARN` result and never crashes the scorecard.
+
+## `invigil verify WHEEL` (unreleased)
+
+On a POSIX worker, install one local wheel into a fresh environment and run its
+sole console script with `--help`. For a library, a wheel with several scripts,
+or a deeper first-use check, supply a quoted command. Arguments are passed
+directly to the executable. The working directory starts empty, so supply
+absolute paths to external fixtures.
+
+```bash
+invigil verify dist/*.whl
+invigil verify dist/*.whl --cmd "bakex scan --results /tmp/sample-xccdf.xml --json" --format json
+```
+
+Use a glob matching exactly one wheel. Use `--wheelhouse DIR` for an offline
+install and `--output FILE` to save evidence. Exit codes are 0 for success,
+1 for a failed first-use check, and 2 for configuration or execution errors.
+Use a disposable, credential-free worker for third-party artifacts.

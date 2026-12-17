@@ -260,3 +260,44 @@ def test_explicit_values_redacted_in_report(tmp_path):
     assert result.status == "PASS"
     assert secret not in json.dumps(asdict(result))
     assert "[redacted]" in result.output
+
+
+@pytest.mark.parametrize("fixed", [False, True])
+def test_verify_cli_runs_discovered_entrypoint(tmp_path, fixed, capsys):
+    from invigil.cli import main
+
+    files = {
+        "firstuse_demo-1.0.dist-info/entry_points.txt": "[console_scripts]\nDemoTool = firstuse_demo:main\n",
+        "firstuse_demo.py": (
+            "from pathlib import Path\ndef main():\n    print(Path(__file__).with_name('message.txt').read_text())\n"
+        ),
+    }
+    if fixed:
+        files["message.txt"] = "hello from the wheel"
+    wheel = make_wheel(tmp_path, files)
+    code = main(["verify", str(wheel), "--wheelhouse", str(tmp_path), "--format", "json"])
+    result = json.loads(capsys.readouterr().out)["wheels"][0]
+    assert code == (0 if fixed else 1)
+    assert result["command"] == ["DemoTool", "--help"]
+    assert result["status"] == ("PASS" if fixed else "FAIL")
+
+
+def test_verify_library_requires_operation(tmp_path, capsys):
+    from invigil.cli import main
+
+    wheel = make_wheel(tmp_path, {"example.py": "VALUE = 7"})
+    assert main(["verify", str(wheel)]) == 2
+    assert "--cmd" in capsys.readouterr().out
+    assert (
+        main(
+            [
+                "verify",
+                str(wheel),
+                "--wheelhouse",
+                str(tmp_path),
+                "--cmd",
+                "python -c 'import example; assert example.VALUE == 7'",
+            ]
+        )
+        == 0
+    )

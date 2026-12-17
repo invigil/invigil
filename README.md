@@ -38,7 +38,9 @@ This is a synthetic example, not a claim about an upstream project's current rel
 [Verify your own wheel](docs/cli-reference.md#invigil-stranger-path) ·
 [CI workflow template](examples/wheel-first-use.yml)
 
-Wheel verification requires an explicit command and optional expected output. A successful
+On the development branch, `invigil verify dist/*.whl` exercises a single console entry point directly. [Unreleased CLI reference](docs/cli-reference.md#invigil-verify-wheel-unreleased).
+
+In v1.8.0, wheel verification requires an explicit command and optional expected output. A successful
 run proves that operation worked in the recorded environment; it is not a general
 release-safety guarantee. Run unfamiliar artifacts in disposable workers without
 credentials—a Python venv is not a security sandbox.
