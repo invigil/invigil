@@ -15,18 +15,29 @@ A package can install successfully and still fail its first useful command. Invi
 combines repository-quality checks with a Cold-Start Gate that exercises declared
 operations and reports the evidence needed to diagnose failures.
 
-**New in 1.8.0** — install a candidate Python wheel outside its source checkout,
-run its first useful command, and save the result with the wheel’s SHA-256.
+**New in 1.9.0** — verify a candidate Python wheel outside its checkout and record the first command, exit status, and artifact SHA-256.
+
+## Verify your wheel
+
+On a POSIX worker with Python 3.11+ and venv support, run these commands from your project after building one wheel in `dist/`:
+
+```bash
+python3 -m venv .venv-invigil
+.venv-invigil/bin/python -m pip install invigil==1.9.0
+.venv-invigil/bin/invigil verify dist/*.whl
+```
+
+With one console script, Invigil runs its `--help` operation. Use `--cmd` to test a real workflow, import a library, or select among several scripts. For example, use `--cmd "mytool --version"` with your executable name. [CLI reference](docs/cli-reference.md#invigil-verify-wheel)
 
 ## Try the first-use demo
 
 On Linux with Python 3.11+ and venv support, run the two wheel fixtures:
 
 ```bash
-git clone --branch v1.8.0 https://github.com/invigil/invigil.git
+git clone --branch v1.9.0 https://github.com/invigil/invigil.git
 cd invigil
 python3 -m venv .venv
-.venv/bin/python -m pip install invigil==1.8.0
+.venv/bin/python -m pip install invigil==1.9.0
 .venv/bin/python examples/first-use-demo/run.py
 ```
 
@@ -38,9 +49,7 @@ This is a synthetic example, not a claim about an upstream project's current rel
 [Verify your own wheel](docs/cli-reference.md#invigil-stranger-path) ·
 [CI workflow template](examples/wheel-first-use.yml)
 
-On the development branch, `invigil verify dist/*.whl` exercises a single console entry point directly. [Unreleased CLI reference](docs/cli-reference.md#invigil-verify-wheel-unreleased).
-
-In v1.8.0, wheel verification requires an explicit command and optional expected output. A successful
+A successful
 run proves that operation worked in the recorded environment; it is not a general
 release-safety guarantee. Run unfamiliar artifacts in disposable workers without
 credentials—a Python venv is not a security sandbox.
@@ -93,7 +102,7 @@ SPDX SBOM — verifiable with `cosign verify` against the GitHub OIDC identity.
 
 ## Quick Start
 
-The commands below run the repository scorecard. The demo above exercises a built wheel.
+To test a built wheel, follow [Verify your wheel](#verify-your-wheel). For a reproduced historical packaging failure, see the [PeTTa benchmark and reports](benchmarks/first-use/petta/README.md). The commands below run the repository scorecard.
 
 Run it locally on any repo:
 
@@ -261,11 +270,11 @@ An editor agent can check a trusted checkout before a pull request. Start with
 `evaluate_repo`, preview proposed edits with `preview_fixes`, then call
 `check_group` after an edit to see the updated findings.
 
-Install with `pip install "invigil[mcp]==1.8.0"` and launch `invigil mcp` over stdio.
+Install with `pip install "invigil[mcp]==1.9.0"` and launch `invigil mcp` over stdio.
 Clients using `mcpServers` can launch the same version with `uvx`:
 
 ```json
-{ "mcpServers": { "invigil": { "command": "uvx", "args": ["--from", "invigil[mcp]==1.8.0", "invigil", "mcp"] } } }
+{ "mcpServers": { "invigil": { "command": "uvx", "args": ["--from", "invigil[mcp]==1.9.0", "invigil", "mcp"] } } }
 ```
 
 The registry identifier is `mcp-name: io.github.invigil/invigil`.

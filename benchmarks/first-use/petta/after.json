@@ -1,0 +1,76 @@
+{
+  "schema_version": 1,
+  "invigil_version": "1.8.0",
+  "status": "PASS",
+  "detail": "installed wheel completed the declared first-use check",
+  "wheels": [
+    {
+      "artifact_index": 0,
+      "artifact": "/results/after/petta-0.1.0-py3-none-any.whl",
+      "sha256": "736d522b20f8346633c181446c20aab5df10e53232b966dd99495cd31ec13123",
+      "status": "PASS",
+      "phase": "first-use",
+      "detail": "installed wheel completed the declared first-use check",
+      "output": "installed petta package and nonempty helper.pl found\n",
+      "fix": "",
+      "phases": [
+        "environment",
+        "installation",
+        "inventory",
+        "first-use"
+      ],
+      "steps": [
+        {
+          "name": "environment",
+          "status": "PASS",
+          "returncode": 0,
+          "duration_seconds": 1.867,
+          "output": ""
+        },
+        {
+          "name": "installation",
+          "status": "PASS",
+          "returncode": 0,
+          "duration_seconds": 0.465,
+          "output": "Looking in links: /opt/wheels\nProcessing /tmp/invigil-wheel-mw2x49i0/petta-0.1.0-py3-none-any.whl\nProcessing /opt/wheels/janus_swi-1.5.3-cp312-cp312-linux_x86_64.whl (from petta==0.1.0)\nInstalling collected packages: janus-swi, petta\nSuccessfully installed janus-swi-1.5.3 petta-0.1.0\n"
+        },
+        {
+          "name": "inventory",
+          "status": "PASS",
+          "returncode": 0,
+          "duration_seconds": 0.064,
+          "output": ""
+        },
+        {
+          "name": "first-use",
+          "status": "PASS",
+          "returncode": 0,
+          "duration_seconds": 0.032,
+          "output": "installed petta package and nonempty helper.pl found\n"
+        }
+      ],
+      "command": [
+        "python",
+        "-I",
+        "/inputs/probe.py"
+      ],
+      "python_version": "3.12.13",
+      "platform": "Linux-7.3.9-300.fc45.x86_64-x86_64-with-glibc2.41",
+      "dependencies": [
+        {
+          "name": "janus_swi",
+          "version": "1.5.3"
+        },
+        {
+          "name": "petta",
+          "version": "0.1.0"
+        },
+        {
+          "name": "pip",
+          "version": "25.0.1"
+        }
+      ],
+      "duration_seconds": 2.446
+    }
+  ]
+}

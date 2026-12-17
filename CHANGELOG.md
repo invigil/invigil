@@ -6,6 +6,11 @@ All notable changes to Invigil are documented here. Format follows
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-17
+
+- Verify a local wheel with `invigil verify dist/*.whl`. Exercise a single console entry point, or choose a first-use command with `--cmd`. The report includes the wheel hash, installed dependencies and phase results.
+- The env-example check now distinguishes runtime environment reads from examples in strings and test-only code, including in projects with a package named invigil.
+
 ## [1.8.0] - 2026-11-22
 
 ### Added

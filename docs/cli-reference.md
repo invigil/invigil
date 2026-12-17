@@ -138,8 +138,8 @@ invigil check layout . --fix            # auto-fix and stage
 
 ## `invigil mcp`
 
-Install `invigil[mcp]==1.8.0` and configure the client to launch `invigil mcp`
-over stdio. Version 1.8.0 supports MCP SDK 1.30 through 1.x and SDK 2.x. Use a
+Install `invigil[mcp]==1.9.0` and configure the client to launch `invigil mcp`
+over stdio. Version 1.9.0 supports MCP SDK 1.30 through 1.x and SDK 2.x. Use a
 trusted checkout and pass an absolute repository path on the server's machine.
 Relative paths resolve from the server's working directory.
 
@@ -363,7 +363,7 @@ def run_check(ctx):
 
 Invigil discovers all `*.py` files in `.invigil/plugins/` automatically. A plugin that fails to import or returns an invalid manifest emits a `WARN` result and never crashes the scorecard.
 
-## `invigil verify WHEEL` (unreleased)
+## `invigil verify WHEEL`
 
 On a POSIX worker, install one local wheel into a fresh environment and run its
 sole console script with `--help`. For a library, a wheel with several scripts,
