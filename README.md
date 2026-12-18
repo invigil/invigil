@@ -17,6 +17,8 @@ operations and reports the evidence needed to diagnose failures.
 
 **New in 1.9.0** — verify a candidate Python wheel outside its checkout and record the first command, exit status, and artifact SHA-256.
 
+Tried the sample yourself or with an AI assistant? [Share a first-run result](https://github.com/invigil/invigil/issues/new?template=first_run.yml), including successful runs.
+
 ## Verify your wheel
 
 On a POSIX worker with Python 3.11+ and venv support, run these commands from your project after building one wheel in `dist/`:

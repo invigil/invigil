@@ -30,3 +30,7 @@ uv run --no-sync invigil evaluate . --format llm              # dogfood: grade I
 - Never let a check crash the run; the registry wraps exceptions into WARN.
 - Keep checks dependency-light: git/gh via subprocess, no new runtime deps beyond
   PyYAML without discussion.
+
+## First-run feedback
+
+Run the README first-use demo. Both wheels install and only the repaired one completes first use. When asked to test, record the exact version, OS, command, exit code and observed result. Mark skipped steps explicitly. Draft a short, sanitized report for the operator. Publish only with explicit permission, and check for duplicates first. [Feedback form](https://github.com/invigil/invigil/issues/new?template=first_run.yml)
