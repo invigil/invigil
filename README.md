@@ -15,37 +15,39 @@ A package can install successfully and still fail its first useful command. Invi
 combines repository-quality checks with a Cold-Start Gate that exercises declared
 operations and reports the evidence needed to diagnose failures.
 
-**New in 1.8.0** — install a candidate Python wheel outside its source checkout,
-run its first useful command, and save the result with the wheel’s SHA-256.
+**New in 1.9.0** — verify a candidate Python wheel outside its checkout and record the first command, exit status, and artifact SHA-256.
+
+Tried the sample yourself or with an AI assistant? [Share a first-run result](https://github.com/invigil/invigil/issues/new?template=first_run.yml), including successful runs.
+
+## Verify your wheel
+
+On a POSIX worker with Python 3.11+ and venv support, run these commands from your project after building one wheel in `dist/`:
+
+```bash
+python3 -m venv .venv-invigil
+.venv-invigil/bin/python -m pip install invigil==1.9.0
+.venv-invigil/bin/invigil verify dist/*.whl
+```
+
+With one console script, Invigil runs its `--help` operation. Use `--cmd` to test a real workflow, import a library, or select among several scripts. For example, use `--cmd "mytool --version"` with your executable name. [CLI reference](docs/cli-reference.md#invigil-verify-wheel)
+
+**Maintainer pilot:** Try this on a wheel your project builds and share the CI run. We’re especially interested in which first command you chose and whether you kept the check in your release workflow. [Join the pilot and copy the GitHub Actions steps](https://github.com/invigil/invigil/issues/70).
 
 ## Try the first-use demo
 
 On Linux with Python 3.11+ and venv support, run the two wheel fixtures:
 
 ```bash
-git clone --branch v1.8.0 https://github.com/invigil/invigil.git
+git clone --branch v1.9.0 https://github.com/invigil/invigil.git
 cd invigil
 python3 -m venv .venv
-.venv/bin/python -m pip install invigil==1.8.0
+.venv/bin/python -m pip install invigil==1.9.0
 .venv/bin/python examples/first-use-demo/run.py
 ```
 
-The demo runs offline and checks real wheels. Both install; one omits a required data file and fails its first-use command. Adding that file makes the same
-check pass. It prints the failure and saves JSON reports in a temporary directory.
-This is a synthetic example, not a claim about an upstream project's current release.
+Both synthetic wheels install. The first fails when it reads a missing data file. The repaired wheel passes the same check. The demo saves both JSON reports. [Demo details](examples/first-use-demo/README.md) · [CI workflow template](examples/wheel-first-use.yml)
 
-[Demo details](examples/first-use-demo/README.md) ·
-[Verify your own wheel](docs/cli-reference.md#invigil-stranger-path) ·
-[CI workflow template](examples/wheel-first-use.yml)
-
-Wheel verification requires an explicit command and optional expected output. A successful
-run proves that operation worked in the recorded environment; it is not a general
-release-safety guarantee. Run unfamiliar artifacts in disposable workers without
-credentials—a Python venv is not a security sandbox.
-
-> *invigilate* — to watch over an exam and enforce its rules.
-
----
+Run unfamiliar artifacts in disposable workers without credentials. A Python venv isolates dependencies, and the report records which operation succeeded in that environment.
 
 ## How Invigil fits in your stack
 
@@ -91,7 +93,7 @@ SPDX SBOM — verifiable with `cosign verify` against the GitHub OIDC identity.
 
 ## Quick Start
 
-The commands below run the repository scorecard. The demo above exercises a built wheel.
+To test a built wheel, follow [Verify your wheel](#verify-your-wheel). For a reproduced historical packaging failure, see the [PeTTa benchmark and reports](benchmarks/first-use/petta/README.md). The commands below run the repository scorecard.
 
 Run it locally on any repo:
 
@@ -114,7 +116,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1        # v7.0.1
-      - uses: invigil/invigil@7f31330715bb7e42f26032ce3e921fcf78d4acea        # v1.7.1
+      - uses: invigil/invigil@933dc13cedceac9f75c2ccf9b66aa1f6851fa727        # v1.8.0
         with:
           enforce: "false"              # flip to true once the grade is stable
 ```
@@ -130,7 +132,7 @@ The action exposes the report and both badges as step outputs — pipe the score
 summary, publish the badge JSON wherever shields.io can reach it:
 
 ```yaml
-      - uses: invigil/invigil@7f31330715bb7e42f26032ce3e921fcf78d4acea        # v1.7.1
+      - uses: invigil/invigil@933dc13cedceac9f75c2ccf9b66aa1f6851fa727        # v1.8.0
         id: invigil
         with: { comment: "false" }
       - run: cat "${{ steps.invigil.outputs.report }}" >> "$GITHUB_STEP_SUMMARY"
@@ -161,7 +163,7 @@ on:
   workflow_dispatch:
 jobs:
   stranger:
-    uses: invigil/invigil/.github/workflows/stranger-gate.yml@7f31330715bb7e42f26032ce3e921fcf78d4acea  # v1.7.1
+    uses: invigil/invigil/.github/workflows/stranger-gate.yml@933dc13cedceac9f75c2ccf9b66aa1f6851fa727  # v1.8.0
 ```
 
 ### Fix by PR
@@ -255,21 +257,20 @@ In CI the Action emits it for you — `steps.<id>.outputs.ai-badge` is the path 
 
 ### MCP server
 
-Agents don't have to shell out — Invigil speaks MCP natively (`mcp-name: io.github.invigil/invigil`):
+An editor agent can check a trusted checkout before a pull request. Start with
+`evaluate_repo`, preview proposed edits with `preview_fixes`, then call
+`check_group` after an edit to see the updated findings.
 
-```bash
-pip install "invigil[mcp]"    # optional extra; the core CLI stays zero-dep
-invigil mcp                   # stdio server
-```
+Install with `pip install "invigil[mcp]==1.9.0"` and launch `invigil mcp` over stdio.
+Clients using `mcpServers` can launch the same version with `uvx`:
 
 ```json
-// e.g. .mcp.json for Claude Code — any MCP client works
-{ "mcpServers": { "invigil": { "command": "uvx", "args": ["--from", "invigil[mcp]", "invigil", "mcp"] } } }
+{ "mcpServers": { "invigil": { "command": "uvx", "args": ["--from", "invigil[mcp]==1.9.0", "invigil", "mcp"] } } }
 ```
 
-Three read-only tools: `evaluate_repo` (the scorecard, `llm` or `json` format),
-`check_group` (one fast offline group), and `preview_fixes` (the mutation plan `--fix`
-would apply — the agent applies changes with its own edit tools, so nothing here writes).
+The registry identifier is `mcp-name: io.github.invigil/invigil`.
+See the [MCP tool reference](docs/cli-reference.md#invigil-mcp) for arguments,
+defaults, results, and an example call.
 
 ## The doctrine
 

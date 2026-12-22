@@ -18,6 +18,8 @@ VERSION = "1.0"
 GREETING = "Hello from the installed wheel!"
 MODULE = (
     "from importlib.resources import files\n\n"
+    "def main():\n"
+    "    print(hello())\n\n"
     "def hello():\n"
     "    return files(__package__).joinpath('greeting.txt').read_text().strip()\n"
 )
@@ -30,6 +32,7 @@ def build_fixture(directory: Path, *, include_data: bool) -> Path:
     contents = {
         f"{PACKAGE}/__init__.py": MODULE,
         f"{info}/METADATA": f"Metadata-Version: 2.1\nName: hello-firstuse\nVersion: {VERSION}\n",
+        f"{info}/entry_points.txt": f"[console_scripts]\nhello-firstuse = {PACKAGE}:main\n",
         f"{info}/WHEEL": "Wheel-Version: 1.0\nGenerator: invigil-demo\nRoot-Is-Purelib: true\nTag: py3-none-any\n",
     }
     if include_data:
