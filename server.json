@@ -1,18 +1,18 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-09-29/server.schema.json",
   "name": "io.github.invigil/invigil",
-  "description": "Linters check your code. Invigil checks whether your repo is legible — to newcomers and AI agents.",
+  "description": "Review repository quality, inspect grouped checks and preview suggested fixes from an MCP client.",
   "repository": {
     "url": "https://github.com/invigil/invigil",
     "source": "github"
   },
-  "version": "1.9.0",
+  "version": "1.10.0",
   "packages": [
     {
       "registryType": "pypi",
       "registryBaseUrl": "https://pypi.org",
       "identifier": "invigil",
-      "version": "1.9.0",
+      "version": "1.10.0",
       "runtimeHint": "uvx",
       "runtimeArguments": [
         {

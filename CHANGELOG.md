@@ -6,6 +6,9 @@ All notable changes to Invigil are documented here. Format follows
 
 ## [Unreleased]
 
+### 1.10.0 candidate
+
+- Build Python distributions once in a read-only job. Verify first use and recheck both SHA-256 digests after transfer before publishing. Pull requests rehearse the transfer without release credentials.
 - Lead the quick start with an installed-wheel failure reproduced by the demo. Document the optional scorecard, all four profiles and the configured Cold-Start Gate. Check the demo excerpt and profile tables for drift.
 - Preview the dedicated [wheel verification Action](verify-wheel/README.md). It reports phase results in the GitHub job summary and exposes the candidate SHA-256 and JSON evidence. The existing scorecard Action keeps its behavior.
 - Accept a quoted single-match glob, JSON argv via `--cmd-json` and literal output checks via `--expect-contains` in `invigil verify`. Simplify the released 1.9.0 workflow example to use the direct CLI.

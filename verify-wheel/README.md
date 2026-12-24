@@ -1,6 +1,6 @@
 # Verify a Python wheel in GitHub Actions
 
-**Source preview.** The dedicated Action needs a checkout containing this directory.
+**1.10.0 source preview.** The dedicated Action needs a checkout containing this directory.
 For a workflow you can use with PyPI today, copy the [1.9.0 CLI example](../examples/wheel-first-use.yml)
 and replace `FIRST_USE_COMMAND` with a meaningful operation for your package.
 The [root Action](../action.yml) continues to produce the repository scorecard.
@@ -76,3 +76,16 @@ Use a credential-free worker. A venv isolates dependencies but package code stil
 has the worker's operating-system permissions. Keep credentials out of arguments,
 fixtures and output. Review the JSON before sharing it because it records the
 command, dependencies and bounded process output. The Action posts no PR comments.
+
+## How Invigil checks its own release
+
+The [candidate workflow](../.github/workflows/release-candidate.yml) builds an sdist
+and wheel on a read-only worker. It records both digests, runs the installed CLI
+outside the checkout and matches the version and first-use report to that wheel.
+Pull requests rehearse the transfer on another worker. The receiver checks both
+files against the original job outputs and rechecks the report.
+
+The [release workflow](../.github/workflows/release.yml) runs only on version tags.
+Its publication job receives the same two verified distributions, checks the
+tag and release notes, and keeps the first-use JSON outside the PyPI upload directory.
+These checks cover the Python distributions. The container image has its own build.
