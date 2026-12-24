@@ -5,6 +5,11 @@
 > minutes", "every error tells the fix", "README stays a landing page", "the published
 > artifact still installs today") into mechanical, exact-fix-reporting checks run in CI.
 
+## Wheel first use
+
+With 1.9.0, run `invigil verify dist/*.whl --format json --output first-use.json` on a disposable POSIX worker with exactly one wheel. Use `--cmd` for a functional test. Inspect status, failing phase and SHA-256 before publishing the same candidate. Keep raw evidence private.
+[Released CLI workflow](examples/wheel-first-use.yml) · [Wheel Action source preview](verify-wheel/README.md). The preview accepts JSON argv and an expected substring. The root Action scores repositories.
+
 ## What it does
 
 - Static Doctrine Scorecard (every PR): scores a repo against Gates G1–G7, emits a

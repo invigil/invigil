@@ -1,6 +1,4 @@
-# Exercise examples/wheel-first-use.yml against Invigil's own candidate wheel.
-# The verifier is pinned to the reviewed source preview; the candidate is built
-# from this PR checkout. No release credentials or publication permissions.
+# Exercise the local composite Action as a downstream release job would.
 name: Wheel first-use preview
 on:
   pull_request:
@@ -18,10 +16,6 @@ jobs:
     defaults:
       run:
         shell: bash
-    env:
-      INVIGIL_REF: 331d8093d61b05156ec40f377c462bf584ef6a80
-      FIRST_USE_COMMAND: '["invigil", "evaluate", ".", "--offline", "--format", "json"]'
-      FIRST_USE_EXPECT: '"checks":'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -29,13 +23,8 @@ jobs:
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
         with:
           python-version: ${{ matrix.python }}
-      - name: Install build and verification tools
-        run: |
-          if [[ ! "$INVIGIL_REF" =~ ^[0-9a-f]{40}$ ]]; then
-            echo 'Set INVIGIL_REF to a reviewed commit containing wheel verification.' >&2
-            exit 2
-          fi
-          python -m pip install build "invigil @ git+https://github.com/invigil/invigil.git@$INVIGIL_REF"
+      - name: Install build tools
+        run: python -m pip install build
       - name: Build candidate distributions with a private-file regression fixture
         run: |
           printf 'Synthetic local planning file. Must not be packaged.\n' > PLAN.md
@@ -54,58 +43,72 @@ jobs:
               assert not any(name.endswith('PLAN.md') for name in archive.namelist())
               assert 'invigil/wheel_check.py' in archive.namelist()
           PY
-      - name: Select the exact artifact and first-use operation
-        run: |
-          python - <<'PY'
-          import json
-          import os
-          from pathlib import Path
-          import yaml
-
-          wheels = list(Path('candidate-dist').glob('*.whl'))
-          if len(wheels) != 1:
-              raise SystemExit(f'Expected one wheel, found {len(wheels)}')
-          config = {
-              'artifacts': [{
-                  'type': 'wheel',
-                  'path': str(wheels[0].resolve()),
-                  'command': json.loads(os.environ['FIRST_USE_COMMAND']),
-                  'expect_contains': os.environ['FIRST_USE_EXPECT'],
-              }],
-              'boot_budget_minutes': 3,
-          }
-          directory = Path('.invigil-wheel')
-          directory.mkdir(exist_ok=True)
-          (directory / '.invigil.yml').write_text(yaml.safe_dump(config))
-          PY
       - name: Verify installation and first use
-        run: invigil stranger .invigil-wheel --format json --output first-use.json
+        id: candidate
+        uses: ./verify-wheel
+        with:
+          wheel: candidate-dist/*.whl
+          command: '["invigil", "evaluate", ".", "--offline", "--format", "json"]'
+          expect-contains: '"checks":'
       - name: Confirm evidence identifies the exact candidate
+        env:
+          REPORT: ${{ steps.candidate.outputs.report }}
+          SHA256: ${{ steps.candidate.outputs.sha256 }}
         run: |
           python - <<'PYCODE'
           import hashlib
           import json
+          import os
           from pathlib import Path
 
-          report = json.loads(Path('first-use.json').read_text())
+          report = json.loads(Path(os.environ['REPORT']).read_text())
           wheel = next(Path('candidate-dist').glob('*.whl'))
           assert report['status'] == 'PASS', report
           result, = report['wheels']
-          assert result['sha256'] == hashlib.sha256(wheel.read_bytes()).hexdigest()
+          assert result['sha256'] == os.environ['SHA256'] == hashlib.sha256(wheel.read_bytes()).hexdigest()
           assert all(step['status'] == 'PASS' for step in result['steps'])
           assert any(dep['name'].lower() == 'invigil' for dep in result['dependencies'])
           PYCODE
       - name: Exercise the offline broken and repaired wheels
         env:
           TMPDIR: ${{ runner.temp }}
-        run: python examples/first-use-demo/run.py | tee first-use-demo.log
+        run: |
+          python -m pip install candidate-dist/*.whl
+          python examples/first-use-demo/run.py | tee first-use-demo.log
+          root=$(sed -n 's/^Artifacts and reports: //p' first-use-demo.log)
+          mkdir "broken wheel"
+          cp "$root"/broken/*.whl "broken wheel/"
+      - name: Verify the Action fails on a missing resource
+        id: broken
+        continue-on-error: true
+        uses: ./verify-wheel
+        with:
+          wheel: broken wheel/*.whl
+          command: '["hello-firstuse"]'
+          wheelhouse: broken wheel
+      - name: Require first-use failure and a retained JSON report
+        env:
+          OUTCOME: ${{ steps.broken.outcome }}
+          REPORT: ${{ steps.broken.outputs.report }}
+        run: |
+          test "$OUTCOME" = failure
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          report = json.loads(Path(os.environ["REPORT"]).read_text())
+          result, = report["wheels"]
+          assert report["status"] == "FAIL" and result["phase"] == "first-use"
+          assert result["steps"][1]["status"] == "PASS"
+          assert "FileNotFoundError" in result["output"]
+          PY
       - name: Save evidence even when verification fails
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: first-use-evidence-${{ matrix.python }}
           path: |
-            first-use.json
+            ${{ steps.candidate.outputs.report }}
+            ${{ steps.broken.outputs.report }}
             first-use-demo.log
             ${{ runner.temp }}/invigil-first-use-demo-*/
             candidate-dist/*.whl

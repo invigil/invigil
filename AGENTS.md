@@ -31,6 +31,14 @@ uv run --no-sync invigil evaluate . --format llm              # dogfood: grade I
 - Keep checks dependency-light: git/gh via subprocess, no new runtime deps beyond
   PyYAML without discussion.
 
+## Wheel verification
+
+The root Action grades repositories. The [wheel Action preview](verify-wheel/README.md)
+has a separate entry point in `verify-wheel/action.yml`. Run
+`uv run --no-sync pytest tests/test_verify_action.py tests/test_wheel_check.py`
+for its command, report and wheel regressions. The [CLI workflow](examples/wheel-first-use.yml)
+uses released 1.9.0 features. Keep unreleased input names out of that workflow.
+
 ## First-run feedback
 
 Run the README first-use demo. Both wheels install and only the repaired one completes first use. When asked to test, record the exact version, OS, command, exit code and observed result. Mark skipped steps explicitly. Draft a short, sanitized report for the operator. Publish only with explicit permission, and check for duplicates first. [Feedback form](https://github.com/invigil/invigil/issues/new?template=first_run.yml)

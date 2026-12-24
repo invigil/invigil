@@ -230,8 +230,9 @@ security attestation. A failed earlier artifact leaves later wheels `NOT_RUN`.
 For legacy PyPI/container artifacts, the overall outcome is reported but detailed
 execution remains in stderr. The runner stops at the first failure.
 
-See [the copyable wheel workflow](../examples/wheel-first-use.yml). Set the first-use command
-and expected output for your own package. Wheel checks require Invigil 1.8.0 or later.
+The configuration above works with Invigil 1.8.0 or later. The
+[copyable wheel workflow](../examples/wheel-first-use.yml) uses the direct
+1.9.0 CLI. Set `FIRST_USE_COMMAND` to an operation that checks your package's output.
 The workflow builds one candidate, verifies it, and saves evidence even on failure;
 it never publishes. It uses GitHub-hosted Linux workers with read-only repository
 permissions and no persisted checkout credentials. Do not add deployment secrets
@@ -380,3 +381,21 @@ Use a glob matching exactly one wheel. Use `--wheelhouse DIR` for an offline
 install and `--output FILE` to save evidence. Exit codes are 0 for success,
 1 for a failed first-use check, and 2 for configuration or execution errors.
 Use a disposable, credential-free worker for third-party artifacts.
+
+### Structured first use in the source preview
+
+The [wheel Action](../verify-wheel/README.md) uses these additions to the same
+verifier. They require a checkout newer than the 1.9.0 release.
+
+```bash
+invigil verify 'dist/*.whl' --cmd-json '["mytool", "inspect", "two words"]' \
+  --expect-contains 'ready' --format json --output first-use.json
+```
+
+Replace the executable and expected text with your own. Use either `--cmd` or
+`--cmd-json`. The JSON form takes a nonempty string array and preserves argument
+boundaries without a shell. A quoted glob must match exactly one file. The
+verifier records a configuration error for zero or multiple matches. An exact
+existing filename takes priority over glob expansion. A missing case-sensitive
+substring in combined stdout and stderr fails first use even on exit zero.
+The JSON report records the actual exit code and the failed phase.

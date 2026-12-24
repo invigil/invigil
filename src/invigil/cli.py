@@ -17,9 +17,12 @@ it can be wired into CI as a comment-and-badge step before it ever blocks a PR.
 from __future__ import annotations
 
 import argparse
+import glob
+import json
 import shlex
 import sys
 from dataclasses import replace
+from itertools import islice
 from pathlib import Path
 
 from . import __version__, engine
@@ -104,13 +107,32 @@ def _run_fixes(repo: Path, config: InvigilConfig, results: list, *, pr_mode: boo
     return rep.changed
 
 
+def _wheel_candidate(path: Path) -> Path:
+    """Keep exact filenames literal. A quoted glob must select exactly one file."""
+    if path.is_file() or not glob.has_magic(str(path)):
+        return path
+    matches = list(islice((p for p in map(Path, glob.iglob(str(path))) if p.is_file()), 2))
+    if len(matches) != 1:
+        reason = "no files" if not matches else "multiple files"
+        raise ValueError(f"wheel pattern matched {reason}. Provide exactly one .whl file.")
+    return matches[0]
+
+
+def _wheel_operation(value: str) -> list[str]:
+    try:
+        args = json.loads(value)
+    except json.JSONDecodeError as exc:
+        raise ValueError("--cmd-json requires a JSON array of strings") from exc
+    if not isinstance(args, list) or not args or not all(isinstance(a, str) and "\0" not in a for a in args):
+        raise ValueError("--cmd-json requires a nonempty JSON array of strings without NUL characters")
+    return args
+
+
 def main(argv: list[str] | None = None) -> int:
-    # The one-line framing leads here too: `--help` is the first thing a stranger
-    # (or an agent) reads, and "grade your repo" is the framing we retired in 1.7.1.
     parser = argparse.ArgumentParser(
         prog="invigil",
-        description="Linters check your code. Invigil checks whether your repo is legible — "
-        "to newcomers and to AI agents.",
+        description="Verify Python wheel installation and first use outside the checkout, "
+        "and check repository quality for people and agents.",
     )
     parser.add_argument("--version", action="version", version=f"invigil {__version__}")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -148,8 +170,11 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("mcp", help='run the MCP server over stdio (needs: pip install "invigil[mcp]")')
 
     verify = sub.add_parser("verify", help="install a local wheel and exercise its first command")
-    verify.add_argument("wheel", type=Path)
-    verify.add_argument("--cmd", dest="operation", help="quoted command and arguments, executed without a shell")
+    verify.add_argument("wheel", type=Path, help="one wheel path or quoted glob matching exactly one file")
+    operation = verify.add_mutually_exclusive_group()
+    operation.add_argument("--cmd", dest="operation", help="quoted command and arguments, executed without a shell")
+    operation.add_argument("--cmd-json", help="first-use command as a JSON array of strings")
+    verify.add_argument("--expect-contains", help="require this literal text in first-use output")
     verify.add_argument("--wheelhouse", help="install dependencies offline from this directory")
     verify.add_argument("--format", choices=list(STRANGER_RENDERERS), default="text")
     verify.add_argument("--output", type=Path, help="write the execution report to this file")
@@ -258,8 +283,14 @@ def main(argv: list[str] | None = None) -> int:
             if args.cmd == "verify":
                 from .wheel_check import verify_wheel
 
-                artifact = {"path": str(args.wheel), "wheelhouse": args.wheelhouse}
-                if args.operation is not None:
+                artifact = {
+                    "path": str(_wheel_candidate(args.wheel)),
+                    "wheelhouse": args.wheelhouse,
+                    "expect_contains": args.expect_contains,
+                }
+                if args.cmd_json is not None:
+                    artifact["command"] = _wheel_operation(args.cmd_json)
+                elif args.operation is not None:
                     artifact["command"] = shlex.split(args.operation)
                 result = verify_wheel(
                     artifact, Path.cwd(), InvigilConfig().boot_budget_minutes * 60, discover_command=True

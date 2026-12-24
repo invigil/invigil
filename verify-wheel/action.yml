@@ -1,0 +1,57 @@
+name: Invigil wheel first use
+description: Install one Python wheel outside the checkout and record the first operation as JSON.
+inputs:
+  wheel:
+    description: Exact wheel path or glob matching one file, relative to the workspace or absolute.
+    required: true
+  command:
+    description: JSON argv array. Omit to run the sole console script with --help.
+    required: false
+    default: ""
+  expect-contains:
+    description: Literal substring required in combined stdout and stderr from first use.
+    required: false
+    default: ""
+  wheelhouse:
+    description: Optional directory for offline installation of candidate dependencies.
+    required: false
+    default: ""
+outputs:
+  report:
+    description: Path to the execution JSON, including failed verification attempts.
+    value: ${{ steps.prepare.outputs.report }}
+  sha256:
+    description: SHA-256 of the wheel copied for verification, when available.
+    value: ${{ steps.verify.outputs.sha256 }}
+runs:
+  using: composite
+  steps:
+    - name: Prepare verifier with the caller's Python
+      id: prepare
+      shell: bash
+      run: |
+        set -euo pipefail
+        work=$(mktemp -d "$RUNNER_TEMP/invigil-XXXXXXXX")
+        echo "report=$work/first-use.json" >> "$GITHUB_OUTPUT"
+        python -I -m venv "$work/tool"
+        "$work/tool/bin/python" -I -m pip install --quiet "$GITHUB_ACTION_PATH/.."
+
+    - name: Verify installed wheel
+      id: verify
+      shell: bash
+      env:
+        WHEEL: ${{ inputs.wheel }}
+        COMMAND: ${{ inputs.command }}
+        EXPECT: ${{ inputs.expect-contains }}
+        WHEELHOUSE: ${{ inputs.wheelhouse }}
+        REPORT: ${{ steps.prepare.outputs.report }}
+      run: |
+        set -euo pipefail
+        args=(--format json --output "$REPORT")
+        if [[ -n "$COMMAND" ]]; then args+=("--cmd-json=$COMMAND"); fi
+        if [[ -n "$EXPECT" ]]; then args+=("--expect-contains=$EXPECT"); fi
+        if [[ -n "$WHEELHOUSE" ]]; then args+=("--wheelhouse=$WHEELHOUSE"); fi
+        code=0
+        "${REPORT%/*}/tool/bin/python" -I -m invigil.cli verify "${args[@]}" -- "$WHEEL" || code=$?
+        python -I "$GITHUB_ACTION_PATH/summary.py" "$REPORT" "$GITHUB_STEP_SUMMARY" "$GITHUB_OUTPUT"
+        exit "$code"

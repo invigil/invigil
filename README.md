@@ -31,6 +31,8 @@ python3 -m venv .venv-invigil
 
 With one console script, Invigil runs its `--help` operation. Use `--cmd` to test a real workflow, import a library, or select among several scripts. For example, use `--cmd "mytool --version"` with your executable name. [CLI reference](docs/cli-reference.md#invigil-verify-wheel)
 
+**GitHub Actions** — [copy the released CLI workflow](examples/wheel-first-use.yml) or try the [dedicated wheel Action preview](verify-wheel/README.md). The preview shows which phase failed in the job summary and exposes a JSON report and the candidate SHA-256.
+
 **Maintainer pilot:** Try this on a wheel your project builds and share the CI run. We’re especially interested in which first command you chose and whether you kept the check in your release workflow. [Join the pilot and copy the GitHub Actions steps](https://github.com/invigil/invigil/issues/70).
 
 ## Try the first-use demo
