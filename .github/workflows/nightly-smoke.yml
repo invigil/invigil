@@ -18,6 +18,6 @@ jobs:
     # Self-referencing pins track a *release tag* SHA, never whatever `main` happened to
     # be that morning: `actions-sha-pinned` reads the trailing comment, so pinning a bot
     # commit and labelling it `# v1` is false supply-chain evidence about ourselves.
-    uses: invigil/invigil/.github/workflows/stranger-gate.yml@7f31330715bb7e42f26032ce3e921fcf78d4acea  # v1.7.1
+    uses: invigil/invigil/.github/workflows/stranger-gate.yml@b7a3bf87e905f1bbaf1802d16e45d76ed662d58d  # v1.9.0
     with:
       path: "."
