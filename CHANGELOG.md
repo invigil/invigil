@@ -6,7 +6,8 @@ All notable changes to Invigil are documented here. Format follows
 
 ## [Unreleased]
 
-- Preview the dedicated [wheel verification Action](verify-wheel/README.md). It reports phase results in the GitHub job summary and exposes the candidate SHA-256 and JSON evidence. The existing scorecard Action is unchanged.
+- Lead the quick start with an installed-wheel failure reproduced by the demo. Document the optional scorecard, all four profiles and the configured Cold-Start Gate. Check the demo excerpt and profile tables for drift.
+- Preview the dedicated [wheel verification Action](verify-wheel/README.md). It reports phase results in the GitHub job summary and exposes the candidate SHA-256 and JSON evidence. The existing scorecard Action keeps its behavior.
 - Accept a quoted single-match glob, JSON argv via `--cmd-json` and literal output checks via `--expect-contains` in `invigil verify`. Simplify the released 1.9.0 workflow example to use the direct CLI.
 
 ## [1.9.0] - 2026-12-17

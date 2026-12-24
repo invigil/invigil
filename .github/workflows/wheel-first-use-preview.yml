@@ -78,6 +78,15 @@ jobs:
           root=$(sed -n 's/^Artifacts and reports: //p' first-use-demo.log)
           mkdir "broken wheel"
           cp "$root"/broken/*.whl "broken wheel/"
+      - name: Check the README excerpt against the installed demo
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          demo = Path("first-use-demo.log").read_text()
+          excerpt = demo[demo.index("SOURCE CHECK:"):demo.index("  Evidence:")].rstrip()
+          assert "first-use: FAIL" in excerpt
+          assert excerpt in Path("README.md").read_text(), "Refresh the README demo excerpt"
+          PY
       - name: Verify the Action fails on a missing resource
         id: broken
         continue-on-error: true

@@ -17,7 +17,13 @@ REPO = Path(__file__).resolve().parent.parent
 # [text](target) — skip images, and anything with an inline title.
 _LINK = re.compile(r"(?<!!)\[[^\]]*\]\(([^)\s]+)\)")
 
-DOCS = sorted(REPO.glob("docs/**/*.md")) + [REPO / "README.md", REPO / "AGENTS.md"]
+DOCS = sorted(REPO.glob("docs/**/*.md")) + [
+    REPO / "README.md",
+    REPO / "AGENTS.md",
+    REPO / "llms.txt",
+    REPO / "verify-wheel/README.md",
+    REPO / "examples/first-use-demo/README.md",
+]
 
 
 def _relative_targets(md: Path) -> list[str]:

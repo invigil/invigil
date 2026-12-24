@@ -29,7 +29,7 @@ repos:
 | Code | Meaning |
 |---|---|
 | `0` | Success / gate satisfied (or report-only mode) |
-| `1` | `--enforce` active and gate is below target; or `invigil check` found failures; or `--fix` staged changes (pre-commit signal); or an artifact failed verification |
+| `1` | Enforcement active and gate is below target; or `invigil check` found failures; or `--fix` staged changes (pre-commit signal); or an artifact failed verification |
 | `2` | Usage error, path not found, or report output could not be written |
 | `3` | A fix operation was refused, or `invigil mcp` needs its optional dependency |
 
@@ -37,7 +37,10 @@ repos:
 
 ## `invigil score [PATH]`
 
-Score a repo against all quality gates. Report-only by default — never blocks a build unless `--enforce` is set. `invigil evaluate` is an exact alias — the spelling an AI agent (or a human instructing one) tends to reach for.
+The optional scorecard reports repository checks and suggested fixes. `invigil evaluate`
+is an alias for `invigil score`. By default the scorecard reports results. The `strict`
+profile, `--enforce` or `project.enforce: true` activates enforcement. See
+[profile presets](#profile-presets) for thresholds.
 
 `--fix` applies available mechanical fixes (refused under CI: exit 3). `--fix --pr-mode` lifts that CI-lockout for PR-bot flows, but refuses (exit 3) on the repo's default branch — automated fixes may only land on a work branch that a human merges via PR. The same flags exist on `invigil check`.
 
@@ -56,14 +59,14 @@ invigil score . --fix   # apply mechanical fixes for failing checks
 | Flag | Default | Description |
 |---|---|---|
 | `PATH` | `.` | Path to the repo root |
-| `--format` | `text` | Output format: `text`, `json`, `markdown`, `badge` |
+| `--format` | `text` | Choose `text`, `json`, `markdown`, `badge`, `ai-badge` or `llm` |
 | `--min-gate` | profile default | Hard-fail below this gate (e.g. `G3`) |
 | `--enforce` | off | Exit 1 if gate is below target |
 | `--output FILE` | stdout | Write output to FILE instead of stdout |
 | `--offline` | off | Skip all network checks (scorecard.dev, GitHub API) |
 | `--layer LAYER` | all | Only run checks on this layer: `local`, `network`, `heavy` |
 | `--group GROUP` | all | Only run checks in this group: `layout`, `secrets`, `errors`, `supply-chain`, `evidence`, `doors`, `ai` |
-| `--profile` | config | Override the `.invigil.yml` profile: `strict`, `progressive`, `light` |
+| `--profile` | config | Choose `audit`, `light`, `progressive` or `strict` |
 | `--fix` | off | Apply safe mechanical fixes for failing checks; stages changed files |
 
 ### Output formats
@@ -158,13 +161,16 @@ after substituting the absolute path to your repository:
 
 A missing path, invalid group, or unsupported format produces a tool error.
 A successful call can return a scorecard with failing checks. To verify an
-installed wheel and save its execution report, use [`invigil stranger`](#invigil-stranger-path).
+installed wheel and save its execution report, use [`invigil verify`](#invigil-verify-wheel).
 
 ---
 
 ## `invigil stranger [PATH]`
 
-Boot every published artifact declared in `.invigil.yml` on the local machine and probe its core surface. This is the Layer 2 Cold-Start Gate (the subcommand keeps its original `stranger` name for compatibility) — run in CI, not pre-commit.
+Run the **Cold-Start Gate** for the artifacts and probes declared in `.invigil.yml`.
+The command retains the name `stranger` for compatibility, as does the
+[reusable workflow](../.github/workflows/stranger-gate.yml). For one local wheel,
+[`invigil verify`](#invigil-verify-wheel) works without configuration.
 
 ```bash
 invigil stranger .
@@ -289,22 +295,22 @@ version: 1
 
 project:
   name: my-repo           # display name in reports (default: directory name)
-  language: python        # python | node | go | rust (affects lockfile/coverage detection)
-  min_gate: G3            # target gate for --enforce
-  enforce: false          # flip to true to hard-fail PRs below min_gate
+  language: python        # python | node | go | multi
+  min_gate: G3            # fallback when no profile or override sets a target
+  enforce: false          # enable to fail below the effective target
 
-profile: progressive      # strict | progressive | light
+profile: progressive      # audit | light | progressive | strict
 
 checks:
   disable:
-    - external-scorecard-lookup   # skip the live scorecard.dev API call
+    - deep-health                 # omit if the project has no service
   optional:
-    - version-matrix              # demote to advisory (ding, don't gate)
+    - readme-length               # make optional
   weights:
     license-apache2: 3            # make this check count more
-    readme-length: 0              # effectively disable
+    good-first-issues: 0          # report without affecting the letter grade
   thresholds:
-    fail_on: G3                   # hard-fail at/below this gate; report-only above
+    fail_on: G3                   # fail below G3 when enforcement is enabled
 
 # Layer 2 — Cold-Start Gate
 artifacts:
@@ -324,11 +330,25 @@ boot_budget_minutes: 10
 
 ### Profile presets
 
-| Profile | Layers | Offline | Fail on | Notes |
-|---|---|---|---|---|
-| `strict` | all | no | G4 | Highest bar; use for release gates |
-| `progressive` | all | no | G3 | Default; report-first, enforce G3 |
-| `light` | local only | yes | none | All checks advisory; use for experiments |
+These profiles set scoring policy. Select one with `invigil score . --profile audit`
+or the top-level `profile` field. They have no effect on `invigil verify`.
+
+| Profile | Scope | Default behavior |
+|---|---|---|
+| `audit` | All layers | Report. Gives zero weight to selected conventions such as good-first-issue counts. Makes README length, deep health and error correlation optional. |
+| `light` | Local, offline | Report. Makes all checks non-mandatory. |
+| `progressive` | All layers | Default. Report with a G3 target when enforcement is enabled. |
+| `strict` | All layers | Enforce G4. |
+
+Use `--offline` to skip network checks. The CLI can override the profile, while
+repository-specific check overrides still apply. Optional checks can affect the
+letter grade. A failed blocker still clears the gate level. Use `checks.disable`
+to skip checks entirely, as in the [library example](../README.md#choose-a-scorecard-profile).
+
+When enforcement is active, Invigil uses the first available target from
+`--min-gate`, `checks.thresholds.fail_on`, the profile target, then `project.min_gate`
+(default G4). Both `audit` and `light` use that fallback unless a target is set.
+A gate level below the target exits 1. Meeting the target passes.
 
 ---
 
