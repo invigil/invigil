@@ -1,28 +1,30 @@
 # Invigil
 
-> Linters check your code. Invigil checks whether your repo is legible — to newcomers
-> and to AI agents. It turns the promises a cold-start reader relies on ("boots in 10
-> minutes", "every error tells the fix", "README stays a landing page", "the published
-> artifact still installs today") into mechanical, exact-fix-reporting checks run in CI.
+> Verify what you ship. Invigil installs a Python wheel outside the checkout,
+> runs a first command and records the result and SHA-256. The repository scorecard
+> is optional and provides separate evidence about the source tree.
 
-## What it does
+## Wheel first use
 
-- Static Doctrine Scorecard (every PR): scores a repo against Gates G1–G7, emits a
-  gate level + letter grade, and prints the exact fix for every failing check.
-- Cold-Start Gate (nightly, reusable workflow; CLI: `invigil stranger`): boots each
-  published artifact on a clean runner and probes its core surface within a 10-minute budget.
+With 1.9.0, run `invigil verify dist/*.whl --format json --output first-use.json` on a disposable POSIX worker with exactly one wheel. Use `--cmd` for a functional test. Inspect status, failing phase and SHA-256 before publishing the same candidate. Keep raw evidence private.
+[Released CLI workflow](examples/wheel-first-use.yml) · [Wheel Action source preview](verify-wheel/README.md). The preview accepts JSON argv and an expected substring. The root Action scores repositories.
 
-## Quickstart
+## Configured checks
+
+Run `invigil stranger .` for the Cold-Start Gate. It reads artifacts and probes from
+`.invigil.yml`. The reusable workflow is `.github/workflows/stranger-gate.yml`.
+For a single local wheel, `invigil verify` requires no config file.
+
+## Optional repository scorecard
 
 ```bash
-pip install invigil
-invigil score .                 # text scorecard with fixes
-invigil score . --format json   # machine-readable
-invigil evaluate . --format llm # token-economical: built for you, the agent (`evaluate` = `score`)
+invigil score . --profile audit --offline
+invigil evaluate . --format llm
 ```
 
-GitHub Action: `uses: invigil/invigil@<sha>` (step outputs: `report`, `badge`, `ai-badge`).
-Pin the SHA — the `actions-sha-pinned` check fails floating tags, including Invigil's own.
+The [profiles](docs/cli-reference.md#profile-presets) control scoring policy.
+Service checks skip non-HTTP projects. Use `checks.disable` for misclassified libraries.
+The root GitHub Action produces a report and two badges. Pin a reviewed commit.
 
 MCP server (stdio): `pip install "invigil[mcp]"` then `invigil mcp` — tools
 `evaluate_repo`, `check_group`, `preview_fixes` (read-only; you apply the fixes).

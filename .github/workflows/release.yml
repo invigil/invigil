@@ -10,8 +10,12 @@ permissions:
   contents: read
 
 jobs:
+  candidate:
+    uses: ./.github/workflows/release-candidate.yml
+
   release:
-    name: Build, publish, sign, SBOM
+    needs: candidate
+    name: Publish verified distributions, sign and generate SBOM
     runs-on: ubuntu-latest
     # Trusted publishing matches on repo + workflow + environment; the PyPI
     # pending publisher is registered with environment "pypi".
@@ -47,10 +51,11 @@ jobs:
             exit 1
           }
 
-      - name: Build sdist + wheel
-        run: |
-          pip install --require-hashes -r .github/requirements/build.txt
-          python -m build
+      - uses: ./.github/actions/receive-candidate
+        with:
+          artifact: ${{ needs.candidate.outputs.artifact }}
+          wheel: ${{ needs.candidate.outputs.wheel }}
+          sdist: ${{ needs.candidate.outputs.sdist }}
 
       # Publish FIRST, while dist/ holds only the wheel + sdist. Signing (below)
       # writes .sig/.pem into dist/, which the PyPI upload would otherwise reject.
@@ -73,8 +78,12 @@ jobs:
       #     --certificate-identity-regexp 'github.com/invigil/invigil' \
       #     --certificate-oidc-issuer https://token.actions.githubusercontent.com <f>
       - name: Sign the wheel, sdist, and SBOM (keyless)
+        env:
+          WHEEL: ${{ needs.candidate.outputs.wheel }}
+          SDIST: ${{ needs.candidate.outputs.sdist }}
         run: |
-          for f in dist/* invigil.spdx.json; do
+          printf '%s  %s\n' "$WHEEL" dist/*.whl "$SDIST" dist/*.tar.gz | sha256sum --check --strict
+          for f in dist/*.whl dist/*.tar.gz invigil.spdx.json; do
             cosign sign-blob --yes "$f" --bundle "$f.sigstore.json"
           done
 

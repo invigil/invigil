@@ -6,7 +6,7 @@ Run from the Invigil checkout using the environment containing the new wheel ver
 .venv/bin/python examples/first-use-demo/run.py
 ```
 
-Install Invigil 1.8.0 in that environment and ensure Python has venv/pip
+Install Invigil 1.9.0 in that environment and ensure Python has venv/pip
 support. It builds tiny synthetic wheels with the standard library and installs
 without package indexes. No API key, model, Docker, or external project is required.
 
@@ -38,7 +38,7 @@ repeatable installation checks and consistent diagnostics. A venv is not a
 security boundary for arbitrary third-party code.
 
 The repository's **Wheel first-use preview** workflow exercises this demo and the
-copyable `examples/wheel-first-use.yml` recipe on Python 3.11 and 3.12. It builds
+[dedicated wheel Action](../../verify-wheel/README.md) on Python 3.11 and 3.12. It builds
 Invigil's candidate wheel, runs its installed CLI outside the checkout, and checks
 the reported SHA-256 against that exact wheel. Each job saves the candidate,
 first-use report, and broken/fixed demo evidence for seven days. These checks do

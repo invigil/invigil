@@ -13,18 +13,15 @@ automation.
 
 ## The Gates
 
-Each Gate is a legibility promise to a different cold-start reader — the table lives in
-the [README](../README.md#why) so it stays on the landing page where a stranger meets it.
+The optional [repository scorecard](../README.md#optional-repository-scorecard) covers
+onboarding (G1), actionable errors (G2), artifact checks (G3), supply-chain evidence (G4)
+and audience documentation (G5). External contribution (G6) and independent adoption
+(G7) need evidence from people outside the project.
 
-Two things the table doesn't say. First, a repo *reaches* `Gn` only when every mandatory
-check for gates ≤ n passes; the letter grade is separate, computed from the weighted score
-across everything that ran. You can hold G3 with a B, or fail G3 with an A on volume of
-passing checks — the gate is the floor and the letter is the finish.
-
-Second, G1–G5 are mechanically checkable from the repo. **G6 and G7 are earned, not
-configured** — an external contributor merging without hand-holding, and someone you don't
-control choosing to depend on you. No amount of scaffolding fakes those, which is why they
-sit at the top.
+The gate level tracks consecutive gates whose mandatory checks have no failures.
+A failed blocker clears the gate level. The letter grade uses the weighted share
+of passing checks, excluding skips. An A grade can coexist with a failed gate.
+Use [wheel verification](cli-reference.md#invigil-verify-wheel) for execution evidence.
 
 ## Why every FAIL carries a fix
 
@@ -35,19 +32,17 @@ command or edit that fixes it* — enforced in the check model itself
 
 ## Bending it without forking it
 
-Doctrine you can't tune is doctrine people bypass, and a gate developers bypass is dead
-weight. `.invigil.yml` gives you the dials:
+Start with a [profile](cli-reference.md#profile-presets) in `.invigil.yml`.
+Use `audit` for third-party reviews, `light` for local checks, `progressive` for the
+default report or `strict` for enforcement. Apply overrides under `checks`.
 
-- **Profiles** — `profile: strict | progressive | light`. `progressive` (report-only) is
-  the adoption default: see the grade for weeks, flip `enforce: true` when it's stable.
-- **Per-check `weights`** — decide what actually matters to your project.
-- **`optional: true`** — a check that dings the score without gating the build.
-- **`thresholds.fail_on`** — where your line sits, not where ours does.
-- **`checks.disable`** — turn off what doesn't apply. Grade honestly; a disabled check is
-  visible in the report.
+- `disable` lists checks that should report SKIP.
+- `optional` lists checks that can affect the grade without being mandatory.
+- `weights` changes the contribution to the letter grade. Zero weight alone leaves mandatory status unchanged.
+- `thresholds.fail_on` sets the target used when enforcement is enabled.
 
-Full field reference: [`schema/invigil.schema.json`](../schema/invigil.schema.json) and
-[`examples/`](../examples/).
+See the [configuration example](../README.md#choose-a-scorecard-profile) and
+[JSON schema](../schema/invigil.schema.json).
 
 ## Resilient by design
 
@@ -65,11 +60,9 @@ finish in ~120ms, which is what makes the pre-commit hooks usable.
 
 ## AI-era native
 
-Legibility now has two audiences, and the second one arrives with a context window
-instead of patience. The `ai` check group grades whether an agent can *act* on your repo,
-not merely whether `llms.txt` exists — see
-[When your user is an agent](../README.md#when-your-user-is-an-agent) in the README for
-the full check table.
+The [AI check group](../README.md#when-your-user-is-an-agent) examines the structure
+and content of agent instructions. A passing result does not prove that a documented
+command runs successfully.
 
 The `agent-scope-visibility` check is the first slice of a harder question the ecosystem
 hasn't answered yet: *what's the blast radius if this agent is prompt-injected?* Agent

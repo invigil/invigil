@@ -1,7 +1,8 @@
 # AGENTS.md — conventions for AI coding agents
 
-Invigil is a Python 3.11+ package (src layout) that grades a repo against a
-product-quality doctrine and ships as a GitHub Action.
+Invigil is a Python 3.11+ package (src layout). Use `invigil verify` for a single
+wheel and `invigil stranger` for the configured Cold-Start Gate. The optional
+`invigil score` command checks a repository without verifying the artifact.
 
 ## Build / test / lint
 
@@ -19,7 +20,7 @@ uv run --no-sync invigil evaluate . --format llm              # dogfood: grade I
 - `src/invigil/checks/gN_*.py` — checks grouped by Gate; each `@register(...)`-ed.
 - `src/invigil/report.py` — text/json/markdown/badge/ai-badge/llm renderers (`RENDERERS`
   is the single source for `--format` choices; adding a key adds the flag).
-- `src/invigil/cli.py` — the `invigil score` entry point.
+- `src/invigil/cli.py` — CLI entry point for verification, scoring and other commands.
 
 ## Conventions (do these or CI/self-score will reject the change)
 
@@ -30,6 +31,14 @@ uv run --no-sync invigil evaluate . --format llm              # dogfood: grade I
 - Never let a check crash the run; the registry wraps exceptions into WARN.
 - Keep checks dependency-light: git/gh via subprocess, no new runtime deps beyond
   PyYAML without discussion.
+
+## Wheel verification
+
+The root Action grades repositories. The [wheel Action preview](verify-wheel/README.md)
+has a separate entry point in `verify-wheel/action.yml`. Run
+`uv run --no-sync pytest tests/test_verify_action.py tests/test_wheel_check.py`
+for its command, report and wheel regressions. The [CLI workflow](examples/wheel-first-use.yml)
+uses released 1.9.0 features. Keep unreleased input names out of that workflow.
 
 ## First-run feedback
 

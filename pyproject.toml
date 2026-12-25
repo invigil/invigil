@@ -1,7 +1,7 @@
 [project]
 name = "invigil"
-version = "1.9.0"
-description = "Linters check your code. Invigil checks whether your repo is legible — to newcomers and to AI agents."
+version = "1.10.0"
+description = "Verify Python wheel installation and first use outside the checkout, and check repository quality for people and agents."
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "Apache-2.0" }
