@@ -1,0 +1,38 @@
+# Copy to .github/workflows/wheel-first-use.yml in the package being tested.
+# Replace FIRST_USE_COMMAND with the first operation your users need.
+name: Wheel first use
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  first-use:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      FIRST_USE_COMMAND: >-
+        python -c "import example; assert example.hello() == 'hello'"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: '3.12'
+      - name: Install build and verification tools
+        run: python -m pip install build invigil==1.9.0
+      - name: Build the candidate wheel
+        run: python -m build --wheel --outdir candidate-dist
+      - name: Verify the built wheel outside the checkout
+        run: invigil verify candidate-dist/*.whl --cmd "$FIRST_USE_COMMAND" --format json --output first-use.json
+      - name: Save evidence even when verification fails
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: first-use-evidence
+          path: |
+            first-use.json
+            candidate-dist/*.whl
+          if-no-files-found: warn
+          retention-days: 7

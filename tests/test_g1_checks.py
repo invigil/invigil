@@ -85,9 +85,61 @@ def test_env_example_skips_when_no_surface(tmp_path):
     assert g1.env_example(ctx(tmp_path)).status is Status.SKIP
 
 
+@pytest.mark.parametrize("name", ["tests/helper.py", "test_config.py", "unit/config_test.py", "conftest.py"])
+def test_env_example_ignores_test_only_reads(tmp_path, name):
+    path = tmp_path / name
+    path.parent.mkdir(exist_ok=True)
+    path.write_text("import os\nvalue = os.environ['TEST_VALUE']\n")
+    assert g1.env_example(ctx(tmp_path)).status is Status.SKIP
+
+
+def test_env_example_ignores_examples_in_strings(tmp_path):
+    (tmp_path / "example.py").write_text("""example = "os.getenv('URL')" """)
+    assert g1.env_example(ctx(tmp_path)).status is Status.SKIP
+
+
+@pytest.mark.parametrize("surface", ["src/app.py", "src/invigil/settings.py", "compose.yml", "docker-compose.yml"])
+def test_env_example_requires_documentation_for_runtime_surface(tmp_path, surface):
+    repo = tmp_path / "tests" / "checkout"
+    path = repo / surface
+    path.parent.mkdir(parents=True)
+    path.write_text("import os\nvalue = os.getenv('APP_URL')\n" if path.suffix == ".py" else "services: {}\n")
+    result = g1.env_example(ctx(repo))
+    assert result.status is Status.FAIL and result.fix
+    (repo / ".env.example").write_text("APP_URL=\n")
+    assert g1.env_example(ctx(repo)).status is Status.PASS
+
+
 @pytest.mark.parametrize("fn", [g1.license_present, g1.license_apache2, g1.readme_length, g1.readme_quickstart])
 def test_all_failures_have_fixes(tmp_path, fn):
     # empty repo -> everything that can fail, fails, and every failure has a fix
     r = fn(ctx(tmp_path))
     if r.status is Status.FAIL:
         assert r.fix, f"{r.check.id} failed without a fix"
+
+
+# Regression: 7 of 7 repos we told "no LICENSE file" were shipping one — ripgrep
+# and bat under Rust's LICENSE-APACHE/LICENSE-MIT pair, curl and jq under the GNU
+# COPYING spelling, tqdm under the British LICENCE, chalk lowercase, sphinx as
+# LICENSE.rst. A naming convention is not an absence.
+@pytest.mark.parametrize(
+    "name",
+    ["COPYING", "LICENCE", "license", "LICENSE.rst", "LICENSE-APACHE", "LICENSE-MIT", "UNLICENSE", "licence.txt"],
+)
+def test_license_recognised_under_any_convention(tmp_path, name):
+    (tmp_path / name).write_text("MIT License\n")
+    r = g1.license_present(ctx(tmp_path))
+    assert r.status is Status.PASS and name in r.detail
+
+
+def test_license_absent_still_fails(tmp_path):
+    (tmp_path / "README.md").write_text("# app\n")
+    assert g1.license_present(ctx(tmp_path)).status is Status.FAIL
+
+
+# Regression: asciidoctor/asciidoctor and asciidoctor-pdf ship README.adoc,
+# sindresorhus/chalk ships lowercase readme.md. All three were "no README".
+@pytest.mark.parametrize("name", ["README.adoc", "readme.md", "README.txt", "Readme.markdown"])
+def test_readme_recognised_under_any_convention(tmp_path, name):
+    (tmp_path / name).write_text("# thing\n")
+    assert g1.readme_present(ctx(tmp_path)).status is Status.PASS

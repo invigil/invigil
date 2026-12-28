@@ -8,13 +8,31 @@ proven dynamically by the Stranger Gate; these are its static preconditions.
 
 from __future__ import annotations
 
+import ast
 import re
+from pathlib import Path
 
 from ..context import Context
 from ..model import CheckResult, Status
 from . import register
 
 README_MAX_LINES = 300
+
+# Naming conventions that are the same artifact to any human reading the repo.
+# `COPYING` is the GNU spelling, `LICENCE` the British one, `LICENSE-APACHE` +
+# `LICENSE-MIT` the Rust dual-license pair; ripgrep, curl, jq, bat, chalk, sphinx
+# and tqdm were each told they had no license while shipping one of these.
+_LICENSE_NAME = r"(licen[cs]e|copying|unlicen[cs]e|copyright)([._-].*)?"
+# README.adoc (asciidoctor) and lowercase readme.md (chalk) are still READMEs.
+_README_NAME = r"readme([._].*)?"
+
+
+def _license_file(ctx: Context) -> Path | None:
+    return ctx.first_matching(_LICENSE_NAME)
+
+
+def _readme_file(ctx: Context) -> Path | None:
+    return ctx.first_matching(_README_NAME)
 
 
 @register(
@@ -30,7 +48,7 @@ def license_present(ctx: Context) -> CheckResult:
     Which license is advisory — see license-apache2 (non-mandatory).
     """
     check = license_present.__invigil__  # type: ignore[attr-defined]
-    p = ctx.first_existing("LICENSE", "LICENSE.txt", "LICENSE.md")
+    p = _license_file(ctx)
     if p is not None:
         return CheckResult(check, Status.PASS, f"{p.name} present")
     return CheckResult(
@@ -57,7 +75,7 @@ def license_apache2(ctx: Context) -> CheckResult:
         weights: { license-apache2: 3 }
     """
     check = license_apache2.__invigil__  # type: ignore[attr-defined]
-    p = ctx.first_existing("LICENSE", "LICENSE.txt", "LICENSE.md")
+    p = _license_file(ctx)
     if p is None:
         return CheckResult(check, Status.SKIP, "no LICENSE file (checked by license-present)")
     text = p.read_text(errors="replace")
@@ -74,7 +92,7 @@ def license_apache2(ctx: Context) -> CheckResult:
 @register(id="readme-present", gate="G1", title="README exists", weight=1, discipline="D1")
 def readme_present(ctx: Context) -> CheckResult:
     check = readme_present.__invigil__  # type: ignore[attr-defined]
-    p = ctx.first_existing("README.md", "README.rst", "README")
+    p = _readme_file(ctx)
     if p:
         return CheckResult(check, Status.PASS, p.name)
     return CheckResult(check, Status.FAIL, "no README", "add a README.md landing page")
@@ -89,7 +107,7 @@ def readme_present(ctx: Context) -> CheckResult:
 )
 def readme_length(ctx: Context) -> CheckResult:
     check = readme_length.__invigil__  # type: ignore[attr-defined]
-    p = ctx.first_existing("README.md", "README.rst", "README")
+    p = _readme_file(ctx)
     if p is None:
         return CheckResult(check, Status.FAIL, "no README", "add a README.md")
     n = len(p.read_text(errors="replace").splitlines())
@@ -141,7 +159,7 @@ def _has_quickstart_heading(text: str) -> bool:
 @register(id="readme-quickstart", gate="G1", title="README has a Quick Start section", weight=1, discipline="D1")
 def readme_quickstart(ctx: Context) -> CheckResult:
     check = readme_quickstart.__invigil__  # type: ignore[attr-defined]
-    p = ctx.first_existing("README.md", "README.rst", "README")
+    p = _readme_file(ctx)
     if p is None:
         return CheckResult(check, Status.SKIP, "no README (presence is readme-present's call)")
     if _has_quickstart_heading(p.read_text(errors="replace")):
@@ -152,6 +170,25 @@ def readme_quickstart(ctx: Context) -> CheckResult:
         f"no quickstart heading in {p.name}",
         'add a "## Quick Start" section with <=5 copy-paste commands to first success',
     )
+
+
+def _reads_runtime_env(source: str) -> bool:
+    if not any(name in source for name in ("getenv", "environ", "BaseSettings")):
+        return False
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return False
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call) and ast.unparse(node.func) in {"os.getenv", "os.environ.get"}:
+            return True
+        if isinstance(node, ast.Subscript) and ast.unparse(node.value) == "os.environ":
+            return True
+        if isinstance(node, ast.ClassDef) and any(
+            ast.unparse(base).split(".")[-1] == "BaseSettings" for base in node.bases
+        ):
+            return True
+    return False
 
 
 @register(
@@ -166,13 +203,17 @@ def env_example(ctx: Context) -> CheckResult:
     check = env_example.__invigil__  # type: ignore[attr-defined]
     if ctx.first_existing(".env.example", ".env.sample", ".env.template"):
         return CheckResult(check, Status.PASS, ".env.example present")
-    env_patterns = ("os.getenv(", "os.environ[", "os.environ.get", "(BaseSettings)")
-    reads_env = any(
-        m in p.read_text(errors="replace")
-        for p in ctx.rglob("**/*.py")
-        if "/invigil/" not in str(p)
-        for m in env_patterns
-    )
+    reads_env = False
+    for path in ctx.rglob("**/*.py"):
+        directories = path.relative_to(ctx.repo).parts[:-1]
+        if "tests" in directories or path.name.startswith("test_") or path.name.endswith("_test.py"):
+            continue
+        if path.name == "conftest.py":
+            continue
+        source = path.read_text(errors="replace")
+        if _reads_runtime_env(source):
+            reads_env = True
+            break
     has_surface = ctx.exists("docker-compose.yml") or ctx.exists("compose.yml") or reads_env
     if not has_surface:
         return CheckResult(check, Status.SKIP, "no runtime env-config surface")

@@ -1,5 +1,5 @@
 name: "Invigil — Product Quality Gate"
-description: "Linters check your code. Invigil checks whether your repo is legible — to newcomers and to AI agents."
+description: "Generate an optional repository scorecard with onboarding, documentation and supply-chain checks for pull requests."
 author: "Vamshi Krishna Santhapuri"
 branding:
   icon: "eye"
@@ -15,7 +15,7 @@ inputs:
     required: false
     default: ""
   enforce:
-    description: "Fail the job if the repo is below its target gate. Report-only when false."
+    description: "Enforce the scorecard target. Setting false leaves the repository’s own enforcement settings in effect."
     required: false
     default: "false"
   comment:

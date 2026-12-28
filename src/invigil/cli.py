@@ -17,8 +17,12 @@ it can be wired into CI as a comment-and-badge step before it ever blocks a PR.
 from __future__ import annotations
 
 import argparse
+import glob
+import json
+import shlex
 import sys
 from dataclasses import replace
+from itertools import islice
 from pathlib import Path
 
 from . import __version__, engine
@@ -26,7 +30,7 @@ from .checks import GROUPS, LAYERS
 from .config import InvigilConfig
 from .context import Context
 from .model import GATES, Scorecard, Status
-from .report import RENDERERS
+from .report import RENDERERS, STRANGER_RENDERERS
 
 
 def score(
@@ -103,13 +107,32 @@ def _run_fixes(repo: Path, config: InvigilConfig, results: list, *, pr_mode: boo
     return rep.changed
 
 
+def _wheel_candidate(path: Path) -> Path:
+    """Keep exact filenames literal. A quoted glob must select exactly one file."""
+    if path.is_file() or not glob.has_magic(str(path)):
+        return path
+    matches = list(islice((p for p in map(Path, glob.iglob(str(path))) if p.is_file()), 2))
+    if len(matches) != 1:
+        reason = "no files" if not matches else "multiple files"
+        raise ValueError(f"wheel pattern matched {reason}. Provide exactly one .whl file.")
+    return matches[0]
+
+
+def _wheel_operation(value: str) -> list[str]:
+    try:
+        args = json.loads(value)
+    except json.JSONDecodeError as exc:
+        raise ValueError("--cmd-json requires a JSON array of strings") from exc
+    if not isinstance(args, list) or not args or not all(isinstance(a, str) and "\0" not in a for a in args):
+        raise ValueError("--cmd-json requires a nonempty JSON array of strings without NUL characters")
+    return args
+
+
 def main(argv: list[str] | None = None) -> int:
-    # The one-line framing leads here too: `--help` is the first thing a stranger
-    # (or an agent) reads, and "grade your repo" is the framing we retired in 1.7.1.
     parser = argparse.ArgumentParser(
         prog="invigil",
-        description="Linters check your code. Invigil checks whether your repo is legible — "
-        "to newcomers and to AI agents.",
+        description="Verify Python wheel installation and first use outside the checkout, "
+        "and check repository quality for people and agents.",
     )
     parser.add_argument("--version", action="version", version=f"invigil {__version__}")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -146,8 +169,20 @@ def main(argv: list[str] | None = None) -> int:
 
     sub.add_parser("mcp", help='run the MCP server over stdio (needs: pip install "invigil[mcp]")')
 
+    verify = sub.add_parser("verify", help="install a local wheel and exercise its first command")
+    verify.add_argument("wheel", type=Path, help="one wheel path or quoted glob matching exactly one file")
+    operation = verify.add_mutually_exclusive_group()
+    operation.add_argument("--cmd", dest="operation", help="quoted command and arguments, executed without a shell")
+    operation.add_argument("--cmd-json", help="first-use command as a JSON array of strings")
+    verify.add_argument("--expect-contains", help="require this literal text in first-use output")
+    verify.add_argument("--wheelhouse", help="install dependencies offline from this directory")
+    verify.add_argument("--format", choices=list(STRANGER_RENDERERS), default="text")
+    verify.add_argument("--output", type=Path, help="write the execution report to this file")
+
     st_cmd = sub.add_parser("stranger", help="the Cold-Start Gate: boot published artifacts and probe them (Layer 2)")
     st_cmd.add_argument("path", nargs="?", default=".", help="repo path holding .invigil.yml (default: .)")
+    st_cmd.add_argument("--format", choices=list(STRANGER_RENDERERS), default="text")
+    st_cmd.add_argument("--output", type=Path, help="write the execution report to this file")
 
     pf_cmd = sub.add_parser("portfolio", help="score several repos into one grade table (C5)")
     pf_cmd.add_argument("paths", nargs="+", help="repo paths to score")
@@ -234,17 +269,62 @@ def main(argv: list[str] | None = None) -> int:
         serve()
         return 0
 
-    if args.cmd == "stranger":
+    if args.cmd in ("stranger", "verify"):
+        from contextlib import redirect_stdout
+        from dataclasses import asdict
+
+        import yaml
+
         from .stranger import StrangerError, run
 
-        repo = Path(args.path).resolve()
-        config = InvigilConfig.load(repo)
+        wheels = {}
+        status, detail, code = "PASS", "", 0
         try:
-            run(config)
-        except StrangerError as exc:
-            print(f"invigil stranger: {exc}", file=sys.stderr)
-            return 1
-        return 0
+            if args.cmd == "verify":
+                from .wheel_check import verify_wheel
+
+                artifact = {
+                    "path": str(_wheel_candidate(args.wheel)),
+                    "wheelhouse": args.wheelhouse,
+                    "expect_contains": args.expect_contains,
+                }
+                if args.cmd_json is not None:
+                    artifact["command"] = _wheel_operation(args.cmd_json)
+                elif args.operation is not None:
+                    artifact["command"] = shlex.split(args.operation)
+                result = verify_wheel(
+                    artifact, Path.cwd(), InvigilConfig().boot_budget_minutes * 60, discover_command=True
+                )
+                wheels[0] = result
+                status, detail = result.status, result.detail
+                code = {"PASS": 0, "FAIL": 1, "ERROR": 2}[status]
+            else:
+                repo = Path(args.path).resolve()
+                config = InvigilConfig.load(repo)
+                with redirect_stdout(sys.stderr if args.format == "json" or args.output else sys.stdout):
+                    run(config, repo=repo, wheel_results=wheels)
+        except (StrangerError, OSError, ValueError, yaml.YAMLError) as exc:
+            status = "FAIL" if any(w.status == "FAIL" for w in wheels.values()) else "ERROR"
+            detail, code = str(exc), 2 if args.cmd == "verify" else 1
+        report = {
+            "schema_version": 1,
+            "invigil_version": __version__,
+            "status": status,
+            "detail": detail,
+            "wheels": [{"artifact_index": i, **asdict(w)} for i, w in wheels.items()],
+        }
+        rendered = STRANGER_RENDERERS[args.format](report)
+        if args.output:
+            try:
+                args.output.write_text(rendered + "\n")
+            except OSError as exc:
+                print(f"invigil {args.cmd}: cannot write report: {exc}", file=sys.stderr)
+                return 2
+        elif args.format == "json" or args.cmd == "verify":
+            print(rendered)
+        elif code:
+            print(f"invigil stranger: {detail}", file=sys.stderr)
+        return code
 
     if args.cmd == "portfolio":
         from datetime import date

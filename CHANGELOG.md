@@ -4,6 +4,51 @@ All notable changes to Invigil are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### 1.10.0 candidate
+
+- Build Python distributions once in a read-only job. Verify first use and recheck both SHA-256 digests after transfer before publishing. Pull requests rehearse the transfer without release credentials.
+- Lead the quick start with an installed-wheel failure reproduced by the demo. Document the optional scorecard, all four profiles and the configured Cold-Start Gate. Check the demo excerpt and profile tables for drift.
+- Preview the dedicated [wheel verification Action](verify-wheel/README.md). It reports phase results in the GitHub job summary and exposes the candidate SHA-256 and JSON evidence. The existing scorecard Action keeps its behavior.
+- Accept a quoted single-match glob, JSON argv via `--cmd-json` and literal output checks via `--expect-contains` in `invigil verify`. Simplify the released 1.9.0 workflow example to use the direct CLI.
+
+## [1.9.0] - 2026-12-17
+
+- Verify a local wheel with `invigil verify dist/*.whl`. Exercise a single console entry point, or choose a first-use command with `--cmd`. The report includes the wheel hash, installed dependencies and phase results.
+- The env-example check now distinguishes runtime environment reads from examples in strings and test-only code, including in projects with a package named invigil.
+
+## [1.8.0] - 2026-11-22
+
+### Added
+- Local wheel first-use verification through `invigil stranger`: fresh temporary
+  environments outside the checkout, explicit command/output expectations, artifact
+  hashing, offline wheelhouse support, and bounded execution with cleanup.
+- Stranger text/JSON report files with phase results, dependency inventory,
+  timings and NOT_RUN outcomes; copyable wheel-verification CI example.
+- GitHub-hosted wheel first-use checks on Python 3.11/3.12, with exact candidate
+  hashes, offline broken/fixed demo evidence, and a concurrent-install regression
+  check for independent environments and cleanup.
+
+### Fixed
+- Exclude local planning and assistant files explicitly from distribution builds;
+  Git's local exclude file alone does not protect a source archive.
+- Recognize conventional license, README, documentation and contributor-file
+  names; distinguish public key/build configuration files from credential-bearing
+  candidates. Numeric/short credentials and values containing placeholder words
+  remain findings. The accompanying false-positive measurements are a historical
+  audit snapshot, not a claim about the current error rate.
+- Support MCP 2.x's renamed server interface while retaining MCP 1.30+
+  compatibility. Lock MCP 2.3.0 and exercise both SDK majors on Python 3.11/3.12,
+  including all three tools over stdio. CI audits the locked core and optional
+  MCP dependency sets and saves its advisory reports.
+- The OpenSSF Scorecard check now names the lowest-scoring checks and gives
+  specific remediation guidance where evidence is available.
+
+### Known limitation
+- The environment example check can flag environment variables read only by
+  tests. Review these findings before changing runtime configuration. [#56](https://github.com/invigil/invigil/issues/56)
+
 ## [1.7.1] - 2026-07-27
 
 ### Added

@@ -1,6 +1,23 @@
 # Invigil
 
-**Linters check your code. Invigil checks whether your project is legible.**
+**Verify what you ship.** Invigil installs your Python wheel in a fresh environment
+and runs a command outside the source checkout. It records the wheel’s SHA-256,
+the installed dependencies and the result of each step.
+
+In the [first-use demo](#try-the-first-use-demo), the source tree contains a file the wheel left out.
+
+```text
+SOURCE CHECK: PASS — Hello from the installed wheel!
+
+BROKEN WHEEL:
+  environment: PASS
+  installation: PASS
+  inventory: PASS
+  first-use: FAIL
+```
+
+The installed command raised `FileNotFoundError`. Including `greeting.txt` in the wheel
+made the same command pass. [See a real packaging failure reproduced with PeTTa](benchmarks/first-use/petta/README.md).
 
 [![CI](https://github.com/invigil/invigil/actions/workflows/ci.yml/badge.svg)](https://github.com/invigil/invigil/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
@@ -11,238 +28,223 @@
 [![Invigil grade](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/invigil/invigil/main/badges/invigil.json)](https://github.com/invigil/invigil)
 [![AI-ready](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/invigil/invigil/main/badges/invigil-ai.json)](https://github.com/invigil/invigil#when-your-user-is-an-agent)
 
-Ruff has your syntax. Dependabot has your dependencies. Scorecard has your supply chain.
-**Nothing checks whether someone arriving cold can act on the project:** boot it in ten
-minutes, get an error that tells them the fix, install the thing from PyPI *today*, read a
-README that's still a landing page and not a 600-line wall.
+## Quick Start
 
-That's the test every project takes when someone new finds it — a new engineer, or
-increasingly an AI agent with a context window instead of patience. If they can't reach
-"hello world" in 10 minutes, they leave. If the published artifact is broken because CI
-only tests the source tree, they leave. If the error is a silent stack trace, they leave.
-Nobody files an issue on the way out.
+### Verify your wheel
 
-Invigil turns those promises into mechanical checks, runs them in CI, and prints the exact
-fix for every failure — so the project speaks for itself.
+Build one wheel in `dist/`. On a POSIX worker with Python 3.11+ and venv support,
+run the following from your project. No `.invigil.yml` or scorecard is required.
 
-> *invigilate* — to watch over an exam and enforce its rules.
+```bash
+python3 -m venv .venv-invigil
+.venv-invigil/bin/python -m pip install invigil==1.9.0
+.venv-invigil/bin/invigil verify dist/*.whl
+```
 
----
+With exactly one console script, Invigil runs it with `--help`. To catch missing data files,
+choose a command that actually reads them. For a library or multiple scripts, supply
+`--cmd` explicitly. Replace `example` and the assertion with your package’s first operation.
 
-## How Invigil fits in your stack
+```bash
+.venv-invigil/bin/invigil verify dist/*.whl \
+  --cmd "python -c \"import example; assert example.hello() == 'hello'\"" \
+  --format json --output first-use.json
+```
 
-Invigil does not replace your existing tools; it covers the product-quality gaps they leave behind.
+Exit `0` means the chosen operation passed, `1` means first use failed and `2` means a setup or usage error.
+[CLI reference](docs/cli-reference.md#invigil-verify-wheel)
 
-| Tool | Focus | What it misses (that Invigil catches) |
-|---|---|---|
-| **Linters / SonarQube** | Code style, static bugs, complexity | Does the *published artifact* actually boot? Is the README approachable? |
-| **Dependabot / Renovate** | Keeping dependencies updated | Are you enforcing the lockfile in CI? Is there a version matrix? |
-| **OpenSSF Scorecard** | Supply-chain security (branch rules, tokens) | Does the project have a Quick Start? Are failure modes actionable? |
-| **Invigil** | Product quality, legibility, error hygiene | (Invigil relies on the above tools and enforces their presence) |
+Use disposable workers without credentials. A venv isolates dependencies, but package code
+runs with the worker’s permissions. Review command arguments and output before sharing reports.
 
----
+### GitHub Actions
+
+[Copy the workflow for Invigil 1.9.0](examples/wheel-first-use.yml) into `.github/workflows/`
+and set `FIRST_USE_COMMAND`. It builds one candidate, verifies it and saves the wheel and
+JSON even on verification failure. Publish the same verified wheel to avoid testing a different build.
+
+The [dedicated wheel Action](verify-wheel/README.md) is a source preview. It adds a job summary
+and a SHA-256 output. The root Marketplace Action runs the [optional scorecard](#optional-repository-scorecard).
+
+## Try the first-use demo
+
+On Linux with Python 3.11+ and venv support, run the two wheel fixtures:
+
+```bash
+git clone --branch v1.9.0 https://github.com/invigil/invigil.git
+cd invigil
+python3 -m venv .venv
+.venv/bin/python -m pip install invigil==1.9.0
+.venv/bin/python examples/first-use-demo/run.py
+```
+
+The demo exits successfully when the broken wheel fails and the repaired wheel passes.
+It saves both JSON reports. [Demo details](examples/first-use-demo/README.md) ·
+[Share a first-run result](https://github.com/invigil/invigil/issues/new?template=first_run.yml) ·
+[Join the maintainer pilot](https://github.com/invigil/invigil/issues/70)
 
 ## Why
 
-You already wrote the doctrine; you just enforce it by hand. Every failing Invigil check tells
-you **what's wrong, why it matters, and the exact command to fix it** — because a gate that
-can't tell you how to pass it is the same broken-error-message anti-pattern it's meant to catch.
+A clean-install smoke script can catch the same defect. Invigil gives each run the same
+report structure so a reviewer can match a failure to the exact artifact. A passing result
+covers only the command, dependencies and environment exercised.
 
-It grades against seven **Gates**, each a legibility promise to a different cold-start reader:
+## How Invigil fits in your stack
 
-| Gate | The promise |
-|---|---|
-| **G1** | Anyone arriving cold succeeds in 10 minutes on a clean machine |
-| **G2** | Every failure mode tells the user the fix |
-| **G3** | Published artifacts are machine-verified daily |
-| **G4** | Supply-chain evidence is public (Scorecard ≥7, signed releases, SBOM) |
-| **G5** | All five doors open and documented (newbie, operator, contributor, enterprise, AI) |
-| **G6** | First external contributor merged without hand-holding |
-| **G7** | Cited/integrated by projects you don't control |
-
-A repo *reaches* `Gn` only when every mandatory check for gates ≤ n passes, and gets a letter
-grade from its weighted score.
+| When | Command | Evidence |
+|---|---|---|
+| Before publishing a wheel | [`invigil verify`](#verify-your-wheel) | Installation and first use of the candidate |
+| After publishing a package or image | [`invigil stranger`](#how-it-works) | Configured Cold-Start Gate operations and probes |
+| Reviewing a repository | [`invigil score`](#optional-repository-scorecard) | Optional static checks, grade and suggested fixes |
 
 ## Install
 
-One tool, four doors — pick the one that matches where you run it:
-
-| Channel | Where it fits | One-liner |
+| Channel | Use | Entry point |
 |---|---|---|
-| **PyPI** | local runs, Python-friendly CI | `pip install invigil` |
-| **GitHub Action** | GitHub PRs | `uses: invigil/invigil@v1` |
-| **Docker (ghcr)** | GitLab, Jenkins, any non-Python CI | `docker run --rm -v "$PWD:/repo" ghcr.io/invigil/invigil score /repo` |
-| **pre-commit** | offline checks on every commit | hooks `invigil-layout`, `invigil-secrets` (below) |
-| **MCP server** | agents (Claude Code, any MCP client) | `pip install "invigil[mcp]"` → `invigil mcp` |
+| [PyPI](https://pypi.org/project/invigil/) | Verification and scoring | `pip install invigil==1.9.0` |
+| [GitHub Actions](#github-actions) | Wheel verification | [CLI workflow](examples/wheel-first-use.yml) |
+| [Marketplace](#optional-repository-scorecard) | Repository scorecard | [Root Action](action.yml) |
+| Docker | Score a mounted checkout | `docker run --rm -v "$PWD:/repo" ghcr.io/invigil/invigil score /repo` |
+| [pre-commit](#lightweight--modular) | Local checks | `invigil-layout`, `invigil-secrets` |
+| [MCP server](#mcp-server) | Agent-assisted repository checks | `pip install "invigil[mcp]==1.9.0"` then `invigil mcp` |
 
-Every release ships all of it signed: cosign-signed wheel, sdist, and container image, plus an
-SPDX SBOM — verifiable with `cosign verify` against the GitHub OIDC identity.
+Release artifacts include cosign signatures for the wheel, sdist and container image,
+and an SPDX SBOM. See the [release workflow](.github/workflows/release.yml).
 
-## Quick Start
+## How it works
 
-Run it locally on any repo:
+The **Cold-Start Gate** runs the checks declared in `.invigil.yml` through
+`invigil stranger .`. The command and reusable workflow retain their original names
+for existing callers. Use this path for scheduled checks of published packages, CLI
+images and HTTP services, or to [configure a local wheel](docs/cli-reference.md#invigil-stranger-path).
 
-```bash
-pip install invigil
-invigil score .            # human-readable scorecard + the exact fix for every failure
-invigil score . --format markdown   # a PR-comment-ready table
-invigil score . --format json       # machine-readable
+```yaml
+# .github/workflows/stranger-gate.yml
+name: Cold-Start Gate
+on:
+  schedule: [{ cron: "0 3 * * *" }]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  stranger:
+    uses: invigil/invigil/.github/workflows/stranger-gate.yml@b7a3bf87e905f1bbaf1802d16e45d76ed662d58d  # v1.9.0
+    with:
+      invigil-ref: invigil==1.9.0
 ```
 
-Add it to CI as a report-only gate (posts a scorecard comment + badge, never blocks a PR):
+## Optional repository scorecard
+
+Use this separately to review onboarding, documentation and repository conventions.
+The [seven gates](docs/doctrine.md) describe the scoring policy. A grade alone gives
+no evidence that a package installed or ran.
+
+```bash
+invigil score . --profile audit --offline
+invigil score . --format markdown
+invigil score . --format json
+```
+
+For a read-only CI job, use the root Action and put the scorecard in the job summary.
+Pin Actions by commit so a tag move cannot change the code that runs.
 
 ```yaml
 # .github/workflows/quality-gate.yml
-name: Quality gate
+name: Repository scorecard
 on: [pull_request]
-permissions: { contents: read, pull-requests: write }
+permissions:
+  contents: read
 jobs:
   invigil:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1        # v7.0.1
-      - uses: invigil/invigil@7f31330715bb7e42f26032ce3e921fcf78d4acea        # v1.7.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
-          enforce: "false"              # flip to true once the grade is stable
-```
-
-Flip `enforce: "true"` (or set `project.enforce: true` in `.invigil.yml`) when you're ready for
-it to block merges below the target gate.
-
-> **Why the SHAs?** `invigil/invigil@v1` works and tracks the latest v1.x.y, but Invigil's own
-> `actions-sha-pinned` check (G3) fails floating tags — including its own. Pin, and let
-> Dependabot bump the pins; the trailing comment is what it reads.
-
-The action exposes the report and both badges as step outputs — pipe the scorecard into the job
-summary, publish the badge JSON wherever shields.io can reach it:
-
-```yaml
-      - uses: invigil/invigil@7f31330715bb7e42f26032ce3e921fcf78d4acea        # v1.7.1
+          persist-credentials: false
+      - uses: invigil/invigil@b7a3bf87e905f1bbaf1802d16e45d76ed662d58d  # v1.9.0
         id: invigil
-        with: { comment: "false" }
+        with:
+          comment: "false"
+          enforce: "false"
       - run: cat "${{ steps.invigil.outputs.report }}" >> "$GITHUB_STEP_SUMMARY"
-      # outputs.badge → grade badge JSON · outputs.ai-badge → ai-ready badge JSON
 ```
 
-## How it works
+The Action also exposes `badge` and `ai-badge` JSON paths. The default profile
+reports findings without blocking. A repository using `strict` or `project.enforce: true`
+can still fail the scoring step even with `enforce: "false"`.
 
-Two layers, matching the doctrine:
+### Fix by PR
 
-- **Static Doctrine Scorecard** (every PR, seconds) — inspects the repo filesystem and GitHub
-  metadata: LICENSE, README length, `.env.example`, a deep-health endpoint, a global error-id
-  handler, SHA-pinned actions, an enforced lockfile, a coverage gate, a daily published-artifact
-  smoke test, ≥5 good-first-issues, docs index, `llms.txt`/`AGENTS.md`, and more. Emits text /
-  JSON / Markdown / a shields.io badge.
-- **Cold-Start Gate** (nightly, reusable — `invigil stranger`) — on a clean runner, installs
-  and boots each *published* artifact you declare and probes its core surface within a
-  10-minute budget. Web services get HTTP probes; a CLI image (an artifact with a `command:`)
-  is run to completion and must exit 0. One reusable workflow replaces the 60-line
-  `smoke-published.yml` every repo copy-pastes:
-
-```yaml
-# .github/workflows/stranger-gate.yml
-name: Cold-start gate
-on:
-  schedule: [{ cron: "0 3 * * *" }]
-  workflow_dispatch:
-jobs:
-  stranger:
-    uses: invigil/invigil/.github/workflows/stranger-gate.yml@7f31330715bb7e42f26032ce3e921fcf78d4acea  # v1.7.1
-```
-
-### Fix by PR (Dependabot-for-legibility)
-
-Opt in to a scheduled bot that applies Invigil's mechanical fixes on a work branch and opens
-**one batched PR** — governance scaffolds, agent context files, config hygiene. Three
-anti-noise rules are built in: it's opt-in only, one stable branch means one PR (never five),
-and a PR you close unmerged is a "no" the bot respects — it stays silent until you delete the
-`invigil/fixes` branch.
-
-```yaml
-# .github/workflows/legibility-fixes.yml
-name: Legibility fixes
-on:
-  schedule: [{ cron: "0 6 1 * *" }]   # monthly — these are one-time scaffolds, not deps
-  workflow_dispatch:
-jobs:
-  fix:
-    uses: invigil/invigil/.github/workflows/fix-pr.yml@7f31330715bb7e42f26032ce3e921fcf78d4acea  # v1.7.1
-```
-
-Under the hood it runs `invigil score --fix --pr-mode`: the fix engine's CI-lockout stays
-in force for protected branches — `--pr-mode` only permits fixes on a non-default branch,
-so nothing automated ever lands on `main` without a human merging the PR.
+The optional [fix workflow](.github/workflows/fix-pr.yml) applies mechanical fixes
+on a work branch and opens one batched PR. It uses `invigil score --fix --pr-mode`;
+protected-branch safeguards remain in place. Closing its PR without merging is
+respected until the work branch is deleted. See the
+[CLI reference](docs/cli-reference.md) for configuration and limits.
 
 ## Configuration
 
-Drop a `.invigil.yml` at the repo root. It's optional for the static scorecard (sensible
-defaults apply) and required for the Cold-Start Gate (it declares what to boot and probe). Full
-schema in [`schema/invigil.schema.json`](schema/invigil.schema.json); examples in
-[`examples/`](examples/).
+**Wheel verification** uses command-line arguments. **The scorecard** optionally reads
+`.invigil.yml`. **The Cold-Start Gate** reads its artifacts and probes from that file.
+
+### Choose a scorecard profile
+
+| Profile | When to use it |
+|---|---|
+| `audit` | Reviewing another project. Good-first-issue counts carry zero weight. README length and deep-health checks become optional but can still affect the grade. |
+| `light` | Local, offline checks with mandatory requirements relaxed. |
+| `progressive` | Default. Report first and optionally enforce G3. |
+| `strict` | Enforce G4 by default. |
+
+Profiles control scoring policy. Invigil automatically skips deep health and error
+correlation when it detects no HTTP service. If it misclassifies your library or
+CLI as a service, you can skip those two checks explicitly in `.invigil.yml`.
 
 ```yaml
 version: 1
-project:
-  name: my-app
-  language: python
-  min_gate: G4
-  enforce: false
-artifacts:
-  - type: pypi
-    name: "my-app[all]"
-  - type: ghcr
-    image: ghcr.io/me/my-app:latest
-    port: 8000
-probes:
-  - { url: "/", expect_status: 200 }
-  - { url: "/api/things", expect_json_count: { min: 5 } }
-boot_budget_minutes: 10
+profile: audit
+checks:
+  disable: [deep-health, error-correlation-id]
 ```
+
+See [profile settings](docs/cli-reference.md#profile-presets) for overrides and enforcement.
+
+### Configure the Cold-Start Gate
+
+Declare artifacts and probes in `.invigil.yml`, then run `invigil stranger .`.
+See the [wheel example](docs/cli-reference.md#invigil-stranger-path),
+[service example](examples/python-app.invigil.yml) and [schema](schema/invigil.schema.json).
 
 ## Lightweight & modular
 
-A gate developers bypass is dead weight, so Invigil is built for zero friction:
+For pre-commit, run local checks such as `invigil check layout` without a network connection.
 
-- **Fast offline groups for pre-commit** — each check is tagged `local`/`network`/`heavy`.
-  `invigil check layout` runs the filesystem checks with no network in ~120ms:
-
-  ```yaml
-  # .pre-commit-config.yaml
+```yaml
+# .pre-commit-config.yaml
+repos:
   - repo: https://github.com/invigil/invigil
-    rev: v1        # tracks the latest v1.x.y
+    rev: v1.9.0
     hooks: [{ id: invigil-layout }, { id: invigil-secrets }]
-  ```
+```
 
-  Heavier, network-bound checks (`scorecard`, the Cold-Start Gate) stay in CI.
-  `invigil score --offline` / `--layer local` / `--group supply-chain` slice it any way.
-- **It bends instead of forking.** `profile: strict | progressive | light`, per-check
-  `weights`, `optional` (ding without gating), `thresholds.fail_on` — make it *your* doctrine.
-- **Resilient by design.** A scorecard.dev timeout is a SKIP excluded from the grade — never a
-  false A-to-C downgrade, never a crashed build.
-
-  → [The doctrine and the Gates](docs/doctrine.md) covers both in full.
+Use `invigil score . --offline` to skip network checks or `--group supply-chain`
+to focus on one area. The [scoring guide](docs/doctrine.md) explains how skips affect the grade.
 
 ## When your user is an agent
 
-Legibility now has two audiences. The reader arriving cold at your repo is, more often than
-not, an AI agent: it has a context window instead of patience, exit codes instead of
-intuition, and it acts only on what the repo states machine-readably. The `ai` check group
-grades that surface — not just *presence* of `llms.txt`/`AGENTS.md`, but whether an agent can
-actually act on them:
+The `ai` group checks documentation structure and other signals. It does not execute
+the commands in agent instructions. Use `invigil verify WHEEL --cmd COMMAND` to exercise a chosen operation.
 
-| Check | The promise to the agent |
+| Check | What Invigil looks for |
 |---|---|
-| `agents-md-actionable` | Your `AGENTS.md`/`CLAUDE.md` contains runnable fenced commands, not prose |
+| `agents-md-actionable` | Your `AGENTS.md`/`CLAUDE.md` contains a code fence and an action keyword |
 | `llms-txt-shape` | `llms.txt` is spec-shaped and fits a 10 KB context budget |
 | `agent-context-fresh` | Agent instructions aren't 90+ days staler than the source they describe |
 | `readme-heading-hierarchy` | The README chunks cleanly (one H1, real H2 sections) |
 | `exit-codes-documented` | A CLI's exit codes are enumerated — agents branch on codes, not prose |
-| `llms-no-secrets` | The machine-readable surface leaks no credentials |
+| `llms-no-secrets` | Known credential patterns in machine-readable files |
 | `agent-scope-visibility` | Agent code declares its tool inventory (blast-radius precondition) |
 
-Two artifacts fall out of it. **`invigil score --format llm`** — a deterministic report under
-~1 KB, built to be read *by* an agent: a healthy repo costs it two lines of context. And an
-**`ai-ready` badge**, a shields.io endpoint you can put in your own README:
+Use `invigil score . --format llm` for a compact report. To generate an AI-ready badge, run
 
 ```bash
 invigil score . --format ai-badge --output badges/ai-ready.json   # commit this
@@ -256,40 +258,39 @@ In CI the Action emits it for you — `steps.<id>.outputs.ai-badge` is the path 
 
 ### MCP server
 
-Agents don't have to shell out — Invigil speaks MCP natively (`mcp-name: io.github.invigil/invigil`):
+An editor agent can check a trusted checkout before a pull request. Start with
+`evaluate_repo`, preview proposed edits with `preview_fixes`, then call
+`check_group` after an edit to see the updated findings.
 
-```bash
-pip install "invigil[mcp]"    # optional extra; the core CLI stays zero-dep
-invigil mcp                   # stdio server
-```
+Install with `pip install "invigil[mcp]==1.9.0"` and launch `invigil mcp` over stdio.
+Clients using `mcpServers` can launch the same version with `uvx`:
 
 ```json
-// e.g. .mcp.json for Claude Code — any MCP client works
-{ "mcpServers": { "invigil": { "command": "uvx", "args": ["--from", "invigil[mcp]", "invigil", "mcp"] } } }
+{ "mcpServers": { "invigil": { "command": "uvx", "args": ["--from", "invigil[mcp]==1.9.0", "invigil", "mcp"] } } }
 ```
 
-Three read-only tools: `evaluate_repo` (the scorecard, `llm` or `json` format),
-`check_group` (one fast offline group), and `preview_fixes` (the mutation plan `--fix`
-would apply — the agent applies changes with its own edit tools, so nothing here writes).
+The registry identifier is `mcp-name: io.github.invigil/invigil`.
+See the [MCP tool reference](docs/cli-reference.md#invigil-mcp) for arguments,
+defaults, results, and an example call.
 
 ## The doctrine
 
-*Absence of complaints is not absence of problems — silence is the loudest negative signal a
-project gets.* That's the Silent User Doctrine, and Invigil is its enforcement:
-[what the Gates mean and how to tune them](docs/doctrine.md).
+Read [the scoring policy](docs/doctrine.md) to understand which checks apply to your project
+and how to tune them. [The audit](docs/false-positives.md) records known limitations.
 
 ## Stability
 
-Invigil is **Alpha**, and [`docs/stability.md`](docs/stability.md) says exactly what that
-buys you: the CLI, exit codes, JSON shape, badge JSON and MCP tools are stable enough to
-automate against; individual check verdicts are not, and every report carries a
-`doctrine_version` so you can tell *your repo regressed* from *the ruler moved*.
+Invigil is **Alpha**. See [the stability policy](docs/stability.md) before automating
+against exit codes, JSON reports or badges. Scorecards include a `doctrine_version`
+so you can identify changes to the scoring rules.
 
 ## Contributing
 
 Issues and PRs welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) and
 [good first issues](https://github.com/invigil/invigil/labels/good%20first%20issue). Invigil
-grades itself in CI (`self-score` job); a PR that lowers Invigil's own grade won't merge.
+grades itself in CI; self-score is currently report-only. See the scoped
+[beginner tasks](https://github.com/invigil/invigil/issues?q=is%3Aopen+label%3A%22good+first+issue%22)
+and [benchmark tasks](https://github.com/invigil/invigil/issues?q=is%3Aopen+label%3A%22help+wanted%22).
 
 ## License
 

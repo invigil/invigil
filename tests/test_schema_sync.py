@@ -33,3 +33,14 @@ def test_every_profile_is_described():
     description = SCHEMA["properties"]["profile"]["description"]
     for name in PROFILES:
         assert name in description, f"profile {name!r} is accepted but undocumented in the schema description"
+
+
+def test_profile_docs_cover_all_shipped_profiles():
+    root = Path(__file__).resolve().parents[1]
+    for path, heading in [
+        ("README.md", "### Choose a scorecard profile"),
+        ("docs/cli-reference.md", "### Profile presets"),
+    ]:
+        table = (root / path).read_text().split(heading, 1)[1].split("\n#", 1)[0]
+        names = {line.split("`")[1] for line in table.splitlines() if line.startswith("| `")}
+        assert names == set(PROFILES), path

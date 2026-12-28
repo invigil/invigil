@@ -7,7 +7,7 @@ FROM python:3.12-slim@sha256:57cd7c3a7a273101a6485ba99423ee568157882804b1124b4dd
 
 LABEL org.opencontainers.image.source="https://github.com/invigil/invigil" \
       org.opencontainers.image.licenses="Apache-2.0" \
-      org.opencontainers.image.description="A CI quality gate that grades a repo against a product-quality doctrine — not code style."
+      org.opencontainers.image.description="Verify Python wheel first use outside the checkout and review repository quality."
 
 # git: the tier-1 secrets checks read the git index of the mounted repo;
 # without it they SKIP and the grade silently loses fidelity.

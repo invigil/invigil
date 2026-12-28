@@ -1,0 +1,84 @@
+name: Release candidate
+
+on:
+  pull_request:
+  workflow_call:
+    outputs:
+      artifact:
+        value: ${{ jobs.build.outputs.artifact }}
+      wheel:
+        value: ${{ jobs.build.outputs.wheel }}
+      sdist:
+        value: ${{ jobs.build.outputs.sdist }}
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      artifact: ${{ steps.archive.outputs.artifact-id }}
+      wheel: ${{ steps.record.outputs.wheel }}
+      sdist: ${{ steps.record.outputs.sdist }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97  # v7.0.0
+        with:
+          python-version: "3.12"
+      - name: Build once and record both distribution hashes
+        id: record
+        run: |
+          python -m pip install --require-hashes -r .github/requirements/build.txt
+          python -m build --outdir "$RUNNER_TEMP/candidate/dist"
+          python -I .github/scripts/release_files.py record "$RUNNER_TEMP/candidate" >> "$GITHUB_OUTPUT"
+      - name: Exercise the installed candidate
+        id: check
+        uses: ./verify-wheel
+        with:
+          wheel: ${{ runner.temp }}/candidate/dist/*.whl
+          command: '["invigil", "evaluate", ".", "--offline", "--format", "json"]'
+          expect-contains: '"checks":'
+      - name: Match the evidence to the original distributions
+        env:
+          REPORT: ${{ steps.check.outputs.report }}
+          WHEEL: ${{ steps.record.outputs.wheel }}
+          SDIST: ${{ steps.record.outputs.sdist }}
+        run: |
+          cp "$REPORT" "$RUNNER_TEMP/candidate/first-use.json"
+          python -I .github/scripts/release_files.py verify "$RUNNER_TEMP/candidate" --wheel "$WHEEL" --sdist "$SDIST"
+      - name: Save failed verification evidence
+        if: failure() && steps.check.outputs.report != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: failed-first-use-${{ github.run_attempt }}
+          path: ${{ steps.check.outputs.report }}
+          retention-days: 7
+      - name: Transfer verified distributions and evidence
+        id: archive
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: candidate-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/candidate/
+          if-no-files-found: error
+          retention-days: 7
+
+  rehearse:
+    if: github.event_name == 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97  # v7.0.0
+        with:
+          python-version: "3.12"
+      - uses: ./.github/actions/receive-candidate
+        with:
+          artifact: ${{ needs.build.outputs.artifact }}
+          wheel: ${{ needs.build.outputs.wheel }}
+          sdist: ${{ needs.build.outputs.sdist }}

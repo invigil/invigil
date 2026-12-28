@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/invigil/invigil/schema/invigil.schema.json",
   "title": ".invigil.yml",
-  "description": "Per-repo Invigil configuration: what to grade, and the published artifacts/probes the Stranger Gate boots.",
+  "description": "Optional repository scoring settings and the artifacts and probes for the Cold-Start Gate (invigil stranger).",
   "type": "object",
   "additionalProperties": false,
   "properties": {
@@ -10,7 +10,7 @@
     "profile": {
       "type": "string",
       "enum": ["strict", "progressive", "light", "audit"],
-      "description": "Baseline posture: strict (enforce at G4), progressive (report-first, fail_on G3), light (local-only, advisory), audit (for repos you don't own: never fails a build, house-style checks report at weight 0)."
+      "description": "Choose strict for G4 enforcement, progressive for reporting with a G3 target, light for offline local checks or audit for reduced emphasis on house style. Explicit enforcement can apply to any profile."
     },
     "project": {
       "type": "object",
@@ -19,7 +19,7 @@
         "name": { "type": "string" },
         "language": { "type": "string", "enum": ["python", "node", "go", "multi"] },
         "min_gate": { "type": "string", "pattern": "^G[1-7]$", "description": "Target gate this repo aims for." },
-        "enforce": { "type": "boolean", "default": false, "description": "Report-only when false; hard-fail below min_gate when true." }
+        "enforce": { "type": "boolean", "default": false, "description": "Enable target enforcement. The strict profile and --enforce also enable it independently." }
       }
     },
     "checks": {
@@ -61,8 +61,11 @@
         "type": "object",
         "additionalProperties": false,
         "required": ["type"],
+        "allOf": [{ "if": { "properties": { "type": { "const": "wheel" } } }, "then": { "required": ["path", "command"], "properties": { "command": { "minItems": 1 } } } }],
         "properties": {
-          "type": { "type": "string", "enum": ["pypi", "ghcr"] },
+          "type": { "type": "string", "enum": ["pypi", "ghcr", "wheel"] },
+          "path": { "type": "string", "description": "wheel only: exact .whl path relative to the configuration directory." },
+          "wheelhouse": { "type": "string", "description": "wheel only: directory of offline dependencies; disables package indexes." },
           "name": { "type": "string", "description": "PyPI package spec, e.g. invicton[all-providers]." },
           "image": { "type": "string", "description": "Container image ref, e.g. ghcr.io/kaaval/kaaval:edge." },
           "boot": { "type": "string", "description": "Optional custom boot command/script." },
@@ -71,9 +74,9 @@
           "command": {
             "type": "array",
             "items": { "type": "string" },
-            "description": "ghcr only: marks a CLI image. Run to completion with these entrypoint args (docker run --rm) instead of booting a daemon; the run must exit 0."
+            "description": "wheel: required first-use argv, resolved in the new environment. ghcr: marks a CLI image. Run to completion with these entrypoint args (docker run --rm) instead of booting a daemon; the run must exit 0."
           },
-          "expect_contains": { "type": "string", "description": "ghcr+command only: substring the CLI output must contain." }
+          "expect_contains": { "type": "string", "description": "wheel or ghcr+command: substring the CLI output must contain." }
         }
       }
     },
