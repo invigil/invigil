@@ -18,6 +18,7 @@ The [README](../README.md) is the landing page. Deep docs live here.
   pick one up.
 - [How often Invigil is wrong](false-positives.md) — the false-positive audit: method,
   per-check error rate, what was fixed, and what is still unaudited.
+- [Build log](log/README.md) — the August 2026 audit, project decisions and historical metrics.
 
 For the `.invigil.yml` field reference the authoritative source is the
 [JSON schema](../schema/invigil.schema.json) plus the [examples](../examples/).
