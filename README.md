@@ -99,6 +99,8 @@ covers only the command, dependencies and environment exercised.
 
 ## Install
 
+Start with PyPI or the GitHub Actions workflow. Docker, pre-commit and MCP are optional.
+
 | Channel | Use | Entry point |
 |---|---|---|
 | [PyPI](https://pypi.org/project/invigil/) | Verification and scoring | `pip install invigil==1.9.0` |
@@ -195,9 +197,10 @@ respected until the work branch is deleted. See the
 | `progressive` | Default. Report first and optionally enforce G3. |
 | `strict` | Enforce G4 by default. |
 
-Profiles control scoring policy. Invigil automatically skips deep health and error
-correlation when it detects no HTTP service. If it misclassifies your library or
-CLI as a service, you can skip those two checks explicitly in `.invigil.yml`.
+Profiles control scoring policy. Invigil skips deep health and error correlation
+when it detects no HTTP service. The development version distinguishes an
+`aiohttp.ClientSession` client from an `aiohttp.web` server. If 1.9.0 flags a
+client-only project, disable those two checks in `.invigil.yml`.
 
 ```yaml
 version: 1
@@ -275,8 +278,7 @@ defaults, results, and an example call.
 
 ## The doctrine
 
-Read [the scoring policy](docs/doctrine.md) to understand which checks apply to your project
-and how to tune them. [The audit](docs/false-positives.md) records known limitations.
+See the [scoring policy](docs/doctrine.md) and [known limitations](docs/false-positives.md).
 
 ## Stability
 

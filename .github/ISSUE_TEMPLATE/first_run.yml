@@ -5,8 +5,22 @@ body:
   - type: markdown
     attributes:
       value: |
-        Run the README first-use demo. Both wheels install and only the repaired one completes first use.
+        For the [README demo](https://github.com/invigil/invigil#try-the-first-use-demo), both wheels install and only the repaired one completes first use.
+        For your own wheel, share a [maintainer pilot result](https://github.com/invigil/invigil/issues/70) there instead of filing a duplicate.
         Use public fixtures. Remove secrets, hostnames, paths and private findings. Report vulnerabilities via SECURITY.md.
+  - type: dropdown
+    id: trial
+    attributes:
+      label: Which path did you try?
+      options:
+        - First-use demo
+        - My own wheel
+        - Configured Cold-Start Gate
+        - Repository scorecard
+        - Installation only
+        - Other
+    validations:
+      required: true
   - type: dropdown
     id: tester
     attributes:

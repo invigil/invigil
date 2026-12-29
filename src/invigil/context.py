@@ -8,8 +8,12 @@ those binaries exist (which, in a GitHub Action, they always do).
 
 from __future__ import annotations
 
+import ast
+import io
 import re
 import subprocess
+import tokenize
+from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -17,6 +21,59 @@ from .config import InvigilConfig
 
 # Vendored / generated trees that would drown out real signal in any walk.
 _SKIP_DIRS = frozenset({".git", "node_modules", ".venv", "venv", "dist", "build", "target", "vendor", "third_party"})
+_AIOHTTP_SERVER_MODULES = {"web", "web_app", "web_runner", "web_server", "web_routedef"}
+
+
+def _aiohttp_syntax(source: str) -> ast.Module:
+    """Recover complete statements if the project uses syntax newer than our Python."""
+    with suppress(SyntaxError):
+        return ast.parse(source)
+
+    # Logical lines preserve multiline imports and keep strings and comments inert.
+    tree = ast.Module(body=[], type_ignores=[])
+    line: list[tuple[int, str]] = []
+    relevant = _AIOHTTP_SERVER_MODULES | {"aiohttp"}
+    with suppress(tokenize.TokenError, SyntaxError):
+        for token in tokenize.generate_tokens(io.StringIO(source).readline):
+            if token.type == tokenize.NEWLINE:
+                if any(name in relevant for kind, name in line if kind == tokenize.NAME):
+                    with suppress(SyntaxError):
+                        tree.body.extend(ast.parse(tokenize.untokenize(line)).body)
+                line.clear()
+            elif token.type not in (tokenize.INDENT, tokenize.DEDENT, tokenize.NL, tokenize.COMMENT):
+                line.append((token.type, token.string))
+    return tree
+
+
+def _uses_aiohttp_server(source: str) -> bool:
+    """Look for server modules without treating ClientSession as an HTTP service."""
+    try:
+        tree = _aiohttp_syntax(source)
+    except (ValueError, RecursionError):
+        return False
+
+    modules = _AIOHTTP_SERVER_MODULES
+    server_imports = {f"aiohttp.{module}" for module in modules}
+    aliases = {"aiohttp"}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for name in node.names:
+                if name.name in server_imports:
+                    return True
+                if name.name == "aiohttp" and name.asname:
+                    aliases.add(name.asname)
+        elif isinstance(node, ast.ImportFrom) and not node.level:
+            if node.module in server_imports:
+                return True
+            if node.module == "aiohttp" and any(name.name in modules for name in node.names):
+                return True
+    return any(
+        isinstance(node, ast.Attribute)
+        and isinstance(node.value, ast.Name)
+        and node.value.id in aliases
+        and node.attr in modules
+        for node in ast.walk(tree)
+    )
 
 
 @dataclass
@@ -169,7 +226,6 @@ class Context:
             "Flask(",
             "django",
             "starlette",
-            "aiohttp",
             "express(",
             "http.ListenAndServe",
             "gin.Default",
@@ -183,5 +239,7 @@ class Context:
                 continue  # a test file
             text = p.read_text(errors="replace")
             if any(m in text for m in markers):
+                return True
+            if p.suffix == ".py" and "aiohttp" in text and _uses_aiohttp_server(text):
                 return True
         return False

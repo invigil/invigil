@@ -6,6 +6,9 @@ All notable changes to Invigil are documented here. Format follows
 
 ## [Unreleased]
 
+- Skip deep health and error correlation checks for Python projects that only use
+  aiohttp as a client. Projects using aiohttp server modules keep both checks.
+
 ### 1.10.0 candidate
 
 - Build Python distributions once in a read-only job. Verify first use and recheck both SHA-256 digests after transfer before publishing. Pull requests rehearse the transfer without release credentials.
