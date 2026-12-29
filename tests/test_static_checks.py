@@ -36,6 +36,56 @@ def test_deep_health_skips_for_non_service(tmp_path):
     assert g2.deep_health(ctx(tmp_path)).status is Status.SKIP
 
 
+@pytest.mark.parametrize(
+    "source",
+    [
+        "from aiohttp import ClientSession",
+        "import aiohttp as http\nclient = http.ClientSession()",
+        "from aiohttp.client import ClientSession\n# from aiohttp import web",
+        "import aiohttp\nexample = 'aiohttp.web.Application()'",
+        "from aiohttp import web_exceptions",
+        "from .aiohttp import web",
+        "type Result = str\nfrom aiohttp import ClientSession  # aiohttp.web\nweb = (",
+        'type Result = str\nfrom aiohttp import ClientSession\nexample = """\nfrom aiohttp import web\n"""',
+    ],
+)
+def test_http_client_skips_service_checks(tmp_path, source):
+    (tmp_path / "client.py").write_text(source)
+    (tmp_path / "test_client.py").write_text("from aiohttp import web\napp = web.Application()")
+    assert g2.deep_health(ctx(tmp_path)).status is Status.SKIP
+    assert g2.error_correlation_id(ctx(tmp_path)).status is Status.SKIP
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "from aiohttp import ClientSession, web as server\napp = server.Application()",
+        "from aiohttp.web import Application\napp = Application()",
+        "import aiohttp.web as web\napp = web.Application()",
+        "import aiohttp\napp = aiohttp.web.Application()",
+        "import aiohttp as http\napp = http.web.Application()",
+        "from aiohttp.web_app import Application\napp = Application()",
+        "from aiohttp.web_runner import AppRunner",
+        "from aiohttp import web_server",
+        "import aiohttp.web_routedef",
+        "type Result = str\nfrom aiohttp import (\n    web,\n)\napp = web.Application()",
+        "import aiohttp as http\ntype Result = str\napp = http.web.Application()",
+    ],
+)
+def test_mixed_aiohttp_service_keeps_service_checks(tmp_path, source):
+    (tmp_path / "client.py").write_text("from aiohttp import ClientSession")
+    (tmp_path / "server.py").write_text(source)
+    assert g2.deep_health(ctx(tmp_path)).status is Status.FAIL
+    assert g2.error_correlation_id(ctx(tmp_path)).status is Status.FAIL
+
+
+def test_unparseable_aiohttp_source_does_not_hide_another_service(tmp_path):
+    (tmp_path / "broken.py").write_text("from aiohttp import (")
+    assert g2.deep_health(ctx(tmp_path)).status is Status.SKIP
+    (tmp_path / "service.py").write_text("from fastapi import FastAPI\napp = FastAPI()")
+    assert g2.deep_health(ctx(tmp_path)).status is Status.FAIL
+
+
 def test_deep_health_pass_and_fail_for_service(tmp_path):
     (tmp_path / "app.py").write_text("from fastapi import FastAPI\napp = FastAPI()\n")
     r = g2.deep_health(ctx(tmp_path))

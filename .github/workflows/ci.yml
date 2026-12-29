@@ -24,20 +24,29 @@ jobs:
       - run: uv run ruff format --check .
 
   test:
-    name: Tests (pytest ${{ matrix.python }})${{ matrix.mcp == '1.x' && ' - MCP 1.x' || '' }}
+    name: Tests (pytest ${{ matrix.python }})${{ matrix.mcp == '1.x' && ' - MCP 1.x' || matrix.mcp == 'none' && ' - core only' || '' }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
         python: ["3.11", "3.12"]
         mcp: ["locked", "1.x"]
+        include:
+          - python: "3.11"
+            mcp: "none"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97  # v7.0.0
         with:
           python-version: ${{ matrix.python }}
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
-      - name: Install (locked, with the mcp extra so the stdio tests run)
+      - name: Install core CLI and test dependencies
+        if: matrix.mcp == 'none'
+        run: |
+          uv sync --locked
+          uv run --no-sync python -c "from importlib.util import find_spec; assert find_spec('mcp') is None"
+      - name: Install with the MCP extra for stdio tests
+        if: matrix.mcp != 'none'
         run: uv sync --locked --extra mcp
       - name: Install MCP 1.x compatibility version
         if: matrix.mcp == '1.x'
