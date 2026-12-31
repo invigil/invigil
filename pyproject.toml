@@ -34,7 +34,7 @@ invigil = "invigil.cli:main"
 # an opinion.)
 dev = [
     "pytest>=8.0",
-    "pytest-cov>=5.0",
+    "pytest-cov>=7.1.0",
     "ruff>=0.6",
 ]
 # The MCP server is opt-in so the core CLI stays zero-dep beyond PyYAML.
@@ -45,7 +45,7 @@ mcp = [
 [dependency-groups]
 dev = [
     "pytest>=8.0",
-    "pytest-cov>=5.0",
+    "pytest-cov>=7.1.0",
     "ruff>=0.6",
 ]
 
